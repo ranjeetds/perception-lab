@@ -1,6 +1,6 @@
 import {DurableObject} from 'cloudflare:workers'
 import robots from 'robots-parser'
-import {rewrite,editorialInput,propose,validate,grade,extract,instruction,prompt} from './protocol.mjs'
+import {scenarioInput,makeCases,understand,rewrite,editorialInput,propose,validate,grade,extract,instruction,prompt} from './protocol.mjs'
 
 const cloud={Mistral:'@cf/mistralai/mistral-small-3.1-24b-instruct',Llama:'@cf/meta/llama-3.1-8b-instruct-fp8-fast'}
 const enc=new TextEncoder()
@@ -9,7 +9,7 @@ export class DailyCap extends DurableObject{
   // Lifetime reservation, including failed calls. No daily reset or automatic recharge.
   return this.ctx.storage.transaction(async tx=>{
    const count=await tx.get('fireworksCalls')||0
-   if(count>=105)return false
+   if(count>=120)return false
    await tx.put('fireworksCalls',count+1)
    return true
   })
@@ -111,6 +111,7 @@ async function ask(env,model,sys,data,send){
    const [inputRate,outputRate]=model.includes('deepseek')?[0.30,1.20]:[0.15,0.50]
    send({type:'usage',model,input:u.prompt_tokens,output:u.completion_tokens,listUSD:(u.prompt_tokens*inputRate+u.completion_tokens*outputRate)/1e6})
   }
+  if(json.choices[0]?.finish_reason==='length')throw new Notice('Model output was truncated. Try a shorter excerpt.')
   return JSON.parse(json.choices[0].message.content.trim().replace(/^```(?:json)?/i,'').replace(/```$/,''))
  }
  const cost=Math.ceil((bytes+300)*(model===cloud.Mistral?0.032:0.005)+max_tokens*(model===cloud.Mistral?0.051:0.035))
@@ -123,6 +124,14 @@ async function ask(env,model,sys,data,send){
 async function run(env,body,scan,host,send){
  const models=env.FIREWORKS_API_KEY?{'DeepSeek Flash':'accounts/fireworks/models/deepseek-v4p1-flash','GLM Flash':'accounts/fireworks/models/glm-5p3-flash'}:cloud
  send({type:'start',id:crypto.randomUUID(),at:new Date(),models})
+ if(body.buyers){
+  const {source,cases}=body.buyers
+  const call=(i,sys,data)=>ask(env,Object.values(models)[i],sys,data,send)
+  // Fireworks' non-reasoning reader can author a full case set within the output budget.
+  const author=env.FIREWORKS_API_KEY?(i,sys,data)=>call(1-i,sys,data):call
+  const data=cases?await understand(source,cases,models,call):await makeCases(source,author)
+  send({type:'buyers',data});send({type:'done'});return
+ }
  if(body.editorial){
   const draft=await rewrite(body.editorial,(index,sys,data)=>ask(env,Object.values(models)[index],sys,data,send))
   send({type:'draft',draft});send({type:'done'});return
@@ -171,14 +180,17 @@ async function run(env,body,scan,host,send){
 }
 export default {async fetch(req,env,ctx){
  const url=new URL(req.url)
- if(!['/api/v1/rewrite','/api/v1/observe','/api/v1/experiments'].includes(url.pathname))return new Response(null,{status:404})
+ if(!['/api/v1/buyers','/api/v1/rewrite','/api/v1/observe','/api/v1/experiments'].includes(url.pathname))return new Response(null,{status:404})
  if(req.method!=='POST'||req.headers.get('origin')!==url.origin||req.headers.get('content-type')!=='application/json')return new Response(null,{status:403})
  if(!(await env.LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'anon'})).success)return new Response('Wait one minute before testing again.',{status:429})
  const scan=url.pathname.endsWith('observe')
  let body
  try{
   body=JSON.parse(await read(req.body,48000))
-  if(url.pathname.endsWith('/rewrite')){
+  if(url.pathname.endsWith('/buyers')){
+   body={buyers:scenarioInput(body)}
+   if(body.buyers.source.length>4800)throw Error()
+  }else if(url.pathname.endsWith('/rewrite')){
    body={editorial:editorialInput(body)}
    if(body.editorial.source.length>4000)throw Error()
   }else if(scan)body={url:body.url}

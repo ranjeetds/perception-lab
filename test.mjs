@@ -25,7 +25,7 @@ assert.equal(verdict('$29','$29 per year','$29 per year','$29 per year',price.qu
 assert.equal(verdict('$29','$39','$39','$39',price.question),'Conflict')
 assert.equal(summarize([{question:price.question,state:'Correct',value:'$29'},{question:price.question,state:'Correct',value:'$29 per month'}])[0].disagreement,false)
 
-import {optimise} from './client.mjs'
+import {optimise,applyEdits} from './client.mjs'
 import {rewrite} from './protocol.mjs'
 const checks=['One','Two','Three'].map(quote=>({quote,question:'Which '+quote+'?',expected:quote}))
 const site={page:{text:'One Two Three'},discovery:{checks,persona:'Buyer'},baseline:[]}
@@ -37,32 +37,38 @@ for(const scenario of ['pass','loss','tie','unstable','refine','reject']){
    assert(!input.feedback.includes('Which Three?'))
    if(edits&&scenario==='refine')assert(input.feedback.includes('Unknown'))
    edits++
-   events.push({type:'draft',draft:{lines:scenario==='reject'?[]:[{text:'Revised '+edits,evidence:'One'}],warning:''}})
+   events.push({type:'draft',draft:{lines:scenario==='reject'?[]:[{text:'Revised '+edits,evidence:'One',at:0,end:3}],warning:''}})
+  }else if(!input.cases){
+   assert.deepEqual(Object.keys(input),['source'])
+   events.push({type:'buyers',data:checks.map(c=>({...c,decision:'yes',rule:'test'}))})
   }else{
-   const paired=input.pages.length===2
-   if(paired)validation++
-   else training++
-   assert.equal(input.checks.length,paired?3:2)
-   for(const name of ['one','two'])for(const index of input.pages.keys()){
-    const rows=input.checks.map((c,i)=>{
+   const paired=input.cases.length===3
+   const index=Number(input.source.startsWith('Revised'))
+   if(paired&&!index)validation++
+   if(!paired)training++
+   const data=[]
+   for(const name of ['one','two']){
+    const rows=input.cases.map((c,i)=>{
      let state='Correct'
      if(!paired&&scenario==='refine'&&training===1)state='Unknown'
      if(i===0&&scenario==='loss'&&index)state='Unknown'
      if(i===2&&!index&&scenario!=='tie'&&!(scenario==='unstable'&&validation===2))state='Unknown'
      return {...c,state}
     })
-    events.push({type:'result',index,rows,name,model:name})
+    data.push({rows,name,model:name})
    }
+   events.push({type:'buyers',data})
   }
   return new Response([...events,{type:'done'}].map(e=>JSON.stringify(e)+'\n').join(''))
  }
  if(scenario==='reject'){
-  await assert.rejects(optimise(site,{transport}),/No new claims/)
+  await assert.rejects(optimise(site,{transport}),/No safe replacement/)
   assert.equal(edits,3)
   continue
  }
  const {optimisation:o}=await optimise(site,{transport})
  assert.equal(validation,2)
+ assert.equal(o.candidates[o.winner],'Revised '+(o.winner+1)+' Two Three')
  assert.equal(o.winner,scenario==='refine'?1:0)
  assert.equal(o.recommendation.startsWith('B passed'),['pass','refine'].includes(scenario))
 }
@@ -90,3 +96,19 @@ assert.notEqual(verdict('5 monitors','5','5 users','5 users','How many monitors 
 assert.equal(verdict('300 emails','300 emails or more','300 emails or more','300 emails or more','What minimum is required?'),'Correct')
 assert.notEqual(verdict('300 emails','300 emails or more','300 emails or more','300 emails or more','What volume is included?'),'Correct')
 assert.notEqual(verdict('5 monitors','5','15 monitors','15 monitors','How many monitors are included?'),'Correct')
+import {understand} from './protocol.mjs'
+const change={at:4,end:7,evidence:'Two',text:'Second'}
+assert.equal(applyEdits('One Two Three',[change]),'One Second Three')
+assert.throws(()=>applyEdits('One Two Three',[change,change]))
+assert.throws(()=>applyEdits('One SIX Three',[change]))
+const decisionCases=[{decision:'no',question:'Will four fit?',rule:'Only three seats',quote:'3 seats'}]
+const judged=await understand('Max 3 seats',decisionCases,{a:'m1',b:'m2'},async(i,sys,data)=>{
+ if(data.answers){
+  assert(!JSON.stringify(data).includes('m1'))
+  return {grades:[{id:1,pass:false,note:'No arithmetic'}]}
+ }
+ assert(!JSON.stringify(data).includes('Only three seats'))
+ return {answers:[{id:1,decision:'no',reason:'I think so',quote:i?'unsupported':'Max 3 seats'}]}
+})
+assert.equal(judged[0].rows[0].state,'Review')
+assert.equal(judged[1].rows[0].state,'Unverified')

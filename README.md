@@ -4,14 +4,14 @@
 
 What does an AI reader get wrong about a page, and does an edit help? Perception Lab turns that question into a paired experiment. It runs independently with no parent application or customer account required.
 
-## Try it in two minutes
+## Run a comparison
 
 1. In **AI Observatory**, enter https://www.sqlite.org/about.html and select **Analyze page**. The lab extracts reference claims and generates buyer questions. Inspect the quoted passages first.
 2. Select a model verdict to compare its answer and rationale with the reference. Missing evidence, unsupported quotes and model failures are visible.
-3. Choose **Test selected fixes** to run **AI Wind Tunnel**. It tests the original and revised samples using the same questions. Check regressions even when the aggregate score looks good.
+3. Choose **Write and test revisions** to run **AI Wind Tunnel**. It tests the original and revised samples using the same questions. Check regressions even when the aggregate score looks good.
 4. Try the fictional **Pricing regression** preset to isolate a single change. Export JSON for inspection or print a report. Use the workspace to opt into browser-local saves.
 
-A scored match requires a value supported by the page excerpt and agreement with the reference under limited normalization. Different wording may require review even when it means the same thing. A page can itself be wrong. These are single-sample comprehension tests, not consumer search rankings or independent verification of a product.
+In manual fact checks, a scored match requires a value supported by the page excerpt and agreement with the reference under limited normalization. Different wording may require review even when it means the same thing. A page can itself be wrong. These are single-sample comprehension tests, not consumer search rankings or independent verification of a product.
 
 ## Fireworks Ultra-fast Buildathon
 
@@ -81,18 +81,33 @@ Results stream as newline-separated JSON over POST /api/v1/observe and /api/v1/e
 
 ## Optimisation and cost reporting
 
-Select **Write and test revisions** on a URL audit with at least three verified questions. The writer uses the original page, development questions and readers' mistakes to draft a buyer summary. A second model reviews each sentence against the original. The app checks source spans, numbers and selected pricing qualifiers. A review can still miss a misleading statement. Inspect the passages before using a draft.
+Choose **Write and test revisions** after a URL audit. One model authors new buyer scenarios directly from the page and another checks the proposed answers. The writer receives no answer key. It replaces unique passages at their original offsets. Overlapping edits, changed numeric expressions, missing bounds and rejected claims are discarded. The second model checks replacements for lost information. Inspect each passage in context before publishing.
 
-Up to three editorial attempts compete on development answers. Losing a previously supported answer carries a penalty larger than any possible gain. Refinement stops early on a perfect development score. Two fresh trials compare the finalist plus original against the original alone. The last third of questions rounded up stays out of the writing and review prompts. These questions come from the same discovery pass, so this is an internal test.
+The first draft sees only the source. Later drafts use development cases and reader feedback. The final half of cases (rounded up) is reserved for validation. Refinement stops after a perfect development score or three attempts. Each version is evaluated independently. Readers receive only the page and buyer situations. Each decision needs the correct outcome, an exact passage and a rationale applying the relevant constraints. A model checks the rationale and passage against the reference rule without reader names or version labels. This reviewer is also one of the two model families, so correlated errors remain possible.
 
-Accept only when both trials gain the same reserved question on the same model, preserve all supported answers and resolve all revised readings. Otherwise keep the original. Two repeats measure repeatability, not statistical confidence. Exports include competing drafts, supporting evidence and model readings. A hosted URL scan plus optimisation uses up to 24 calls before retries. A provider throttle can trigger one delayed retry per request.
+Two fresh trials test the original and finalist. The recommendation requires zero losses, a fully supported revised score and a repeat gain on the same reserved question and model. An explanation moving from review to supported alone cannot qualify. A hosted scan plus optimisation uses up to 33 calls before retries. The system does not publish page changes.
+
+### Previous summary-based engine
 
 On December 18, 2026 the Nexus pricing-page tests gave Buffer 9/12 vs 9/12 and 8/12 vs 8/12, and Basecamp 8/12 vs 8/12 twice. Buffer lost two previously supported readings across the trials despite unchanged totals. Both originals were retained.
 
-The Worker selects Fireworks serverless when the FIREWORKS_API_KEY secret is present. Without it the Worker uses Workers AI. Provider errors never trigger a silent fallback. Use a dedicated inference-only credential, set a provider-side budget and verify model availability. The Fireworks path reserves a maximum of 105 model attempts across the deployment lifetime, including failures. The usage panel multiplies returned prompt and completion counts by published model rates. This omits any discounts, other fees or billing adjustments. Reconcile against the provider ledger before quoting an actual price.
+The Worker selects Fireworks serverless when the FIREWORKS_API_KEY secret is present. Without it the Worker uses Workers AI. Provider errors never trigger a silent fallback. Use a dedicated inference-only credential, set a provider-side budget and verify model availability. The Fireworks path reserves a maximum of 120 model attempts across the deployment lifetime, including failures. The usage panel multiplies returned prompt and completion counts by published model rates. This omits any discounts, other fees or billing adjustments. Reconcile against the provider ledger before quoting an actual price.
 
 ### Business-page evaluation · December 18, 2026
 
 We took 15 public business-page excerpts and completed two validation trials on 11. Nine used DeepSeek and GLM on Fireworks serverless. Two used the local DeepSeek and Kimi adapter after the hosted provider throttled requests. Four sites lacked complete results. Each trial used two readers and four questions, of which two were reserved. The unedited pages scored 146/176 and the finalists scored 132/176 under the run-time scoring rules. Basecamp gained one supported answer twice. No draft passed the full publication check.
 
 A subsequent replay of the same answers with billing-period, punctuation and unit normalization gave 155/176 and 154/176 respectively. This is a sensitivity check. We have no evidence of a consistent overall lift. The tests measure comprehension of sampled text only. The field runs used saved captures with the model adapters. The separate public browser run completed the original audit but encountered a Fireworks throttle before the comparison finished.
+
+### In-place buyer test · 15 saved business excerpts
+
+We reused the same 15 public-page captures and generated four scenarios per site before editing. On Nexus, Kimi proposed buyer cases and DeepSeek checked the answer key. Both read the original and revision twice. DeepSeek assessed anonymised explanations, so the grading model was also a reader. The live Fireworks serverless configuration uses DeepSeek for scenario generation and GLM for key review. Model judgments are fallible and these are frozen snapshots.
+
+| Measure | Original | Edited |
+| --- | ---: | ---: |
+| Decisions agreeing with the scenario key | 240/240 | 240/240 |
+| Supported decisions, trial 1 | 114/120 | 117/120 |
+| Supported decisions, trial 2 | 113/120 | 116/120 |
+| Supported decisions, reserved cases only across both trials | 114/120 | 118/120 |
+
+Ten original pages had perfect support in both trials. Fathom and Netlify improved support twice. Basecamp and Brevo each lost a supported answer in one trial. No edit passed the full recommendation rule. We observed an aggregate support gain in both trials, with no gain in decision accuracy. The earlier fact-extraction benchmark uses a different task and scoring method.

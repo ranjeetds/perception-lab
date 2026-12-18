@@ -2,7 +2,7 @@ import {page} from './pages.mjs'
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
-import {rewrite,editorialInput} from "./protocol.mjs"
+import {makeCases,understand,scenarioInput,rewrite,editorialInput} from "./protocol.mjs"
 import {ask,models,validate,evaluate} from './engine.mjs'
 import {capture,discover,suggest} from './site.mjs'
 const service=process.env.LAB_TOKEN
@@ -28,20 +28,21 @@ createServer(async(req,res)=>{
  res.setHeader('Content-Type',({'html':'text/html','css':'text/css','mjs':'text/javascript'})[file.split('.').pop()]+'; charset=utf-8')
  return end(200,data)
  }
+ const buying=req.url==='/api/v1/buyers'
  const editing=req.url==="/api/v1/rewrite"
  const site=req.url==='/api/v1/observe'
- if(req.method!=='POST'||(!site&&!editing&&req.url!=='/api/v1/experiments'))return end(404)
+ if(req.method!=='POST'||(!site&&!buying&&!editing&&req.url!=='/api/v1/experiments'))return end(404)
  if(req.headers.origin!=='http://'+host||req.headers['content-type']!=='application/json')return end(403)
  let input
  try{
  let body=''
  req.setEncoding('utf8')
  for await(const chunk of req){body+=chunk;if(body.length>40000)return end(413,'Reduce page length.')}
- input=editing?editorialInput(JSON.parse(body)):site?JSON.parse(body):validate(JSON.parse(body))
+ input=buying?scenarioInput(JSON.parse(body)):editing?editorialInput(JSON.parse(body)):site?JSON.parse(body):validate(JSON.parse(body))
  }catch{return end(400,'Use distinct questions and complete all fields.')}
  if(active)return end(409,'Another run is finishing. Try again shortly.')
  while(starts.length&&Date.now()-starts[0]>60000)starts.shift()
- if(starts.length>=10)return end(429,'Run limit reached. Wait a minute before retrying.')
+ if(starts.length>=14)return end(429,'Run limit reached. Wait a minute before retrying.')
  starts.push(Date.now())
  active=true
  const controller=new AbortController()
@@ -50,6 +51,12 @@ createServer(async(req,res)=>{
  const send=event=>{if(!res.destroyed)res.write(JSON.stringify(event)+'\n')}
  try{
  send({type:'start',id:randomUUID(),at:new Date(),models})
+ if(buying){
+  const {source,cases}=input
+  const call=(i,sys,data)=>ask(Object.values(models)[i],sys,JSON.stringify(data),controller.signal)
+  const data=cases?await understand(source,cases,models,call):await makeCases(source,call)
+  send({type:'buyers',data});send({type:'done'});return
+ }
  if(editing){
   const draft=await rewrite(input,(index,sys,data)=>ask(Object.values(models)[index],sys,JSON.stringify(data),controller.signal))
   send({type:'draft',draft});send({type:'done'});return
