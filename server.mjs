@@ -1,3 +1,4 @@
+import {competitionInput,runCompetition} from './competition.mjs'
 import {page} from './pages.mjs'
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
@@ -7,7 +8,7 @@ import {ask,models,validate,evaluate} from './engine.mjs'
 import {capture,discover,suggest} from './site.mjs'
 const service=process.env.LAB_TOKEN
 const port=service?8099:8098,host='127.0.0.1:'+port
-const files=['workspace.mjs','pages.css','index.html','client.mjs','app.mjs','style.css','scoring.mjs','summary.mjs','fixtures.mjs']
+const files=['competition.mjs','contest-ui.mjs','workspace.mjs','pages.css','index.html','client.mjs','app.mjs','style.css','scoring.mjs','summary.mjs','fixtures.mjs']
 let active=false
 const starts=[]
 createServer(async(req,res)=>{
@@ -28,17 +29,18 @@ createServer(async(req,res)=>{
  res.setHeader('Content-Type',({'html':'text/html','css':'text/css','mjs':'text/javascript'})[file.split('.').pop()]+'; charset=utf-8')
  return end(200,data)
  }
+ const competitive=req.url==='/api/v1/competition'
  const buying=req.url==='/api/v1/buyers'
  const editing=req.url==="/api/v1/rewrite"
  const site=req.url==='/api/v1/observe'
- if(req.method!=='POST'||(!site&&!buying&&!editing&&req.url!=='/api/v1/experiments'))return end(404)
+ if(req.method!=='POST'||(!competitive&&!site&&!buying&&!editing&&req.url!=='/api/v1/experiments'))return end(404)
  if(req.headers.origin!=='http://'+host||req.headers['content-type']!=='application/json')return end(403)
  let input
  try{
  let body=''
  req.setEncoding('utf8')
  for await(const chunk of req){body+=chunk;if(body.length>40000)return end(413,'Reduce page length.')}
- input=buying?scenarioInput(JSON.parse(body)):editing?editorialInput(JSON.parse(body)):site?JSON.parse(body):validate(JSON.parse(body))
+ input=competitive?competitionInput(JSON.parse(body)):buying?scenarioInput(JSON.parse(body)):editing?editorialInput(JSON.parse(body)):site?JSON.parse(body):validate(JSON.parse(body))
  }catch{return end(400,'Use distinct questions and complete all fields.')}
  if(active)return end(409,'Another run is finishing. Try again shortly.')
  while(starts.length&&Date.now()-starts[0]>60000)starts.shift()
@@ -51,6 +53,11 @@ createServer(async(req,res)=>{
  const send=event=>{if(!res.destroyed)res.write(JSON.stringify(event)+'\n')}
  try{
  send({type:'start',id:randomUUID(),at:new Date(),models})
+ if(competitive){
+  const call=(i,sys,data)=>ask(Object.values(models)[i],sys,JSON.stringify(data),controller.signal)
+  await runCompetition(input,url=>capture(url,controller.signal),models,call,send)
+  return
+ }
  if(buying){
   const {source,cases}=input
   const call=(i,sys,data)=>ask(Object.values(models)[i],sys,JSON.stringify(data),controller.signal)

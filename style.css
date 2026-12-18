@@ -68,3 +68,21 @@ button:focus-visible,a:focus-visible{outline:3px solid #fd8367;outline-offset:3p
 @media(max-width:850px){aside{padding:14px}main{margin:0;padding:0 15px 50px}.crumb{height:42px}header{padding-top:16px}.foot{background:#191b1e}.scan{padding:20px}.scan form,.scan .notice,.scan #phase{max-width:100%}.art{height:75px;width:100px;opacity:.8}.readout>div{padding:0 10px}.readout strong{font-size:14px}.readout small{font-size:9px;letter-spacing:.5px}.actions{gap:6px}.actions button{font-size:12px;padding:9px}.modelchart>div{flex-wrap:wrap}.modelchart>div>div{order:3;flex-basis:100%}}
 @media(max-width:540px){.urlrow{flex-direction:column}.scan label{font-size:20px}.urlrow input{flex:auto}.bar{gap:9px}.readout>div{justify-content:start}.art{width:86px}#pages section,.checks,#source,.output{padding:15px}}
 .stats .recovery{background:#fff1e9;color:#91341b;padding:10px;border-radius:8px;margin-top:10px}
+#competition{margin:0 0 18px;background:white;border:1px solid #dadbd9;border-radius:13px;overflow-wrap:anywhere}
+#competition>summary{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:19px 22px;cursor:pointer}
+#competition>summary small{color:#ad3022}#competition>summary strong{font-size:17px;letter-spacing:-.04em;color:#242526}
+#competition>summary span{margin-left:auto;font-weight:600;font-size:13px}
+#competition[open]>summary{border-bottom:1px solid var(--border)}
+#competition>p,#competition>form,.ct-result{margin:16px 22px}
+#competition label{display:block;font-weight:550;font-size:13px;margin:10px 0}
+#competition input{display:block;width:100%;margin-top:6px;font-weight:400}
+.ct-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0}
+.ct-grid>div{background:#f6f6f4;border-radius:10px;padding:16px}
+.ct-grid>div:first-child{background:#fff3ec}
+.ct-grid h3{margin:0 0 14px}
+#competition .actions{margin-top:18px;flex-wrap:wrap}
+#competition [role=status]{color:#943126;font-weight:600}
+.ct-result .claim{padding:14px 0;border-top:1px solid var(--border)}
+.ct-result p,.ct-result h2{margin:10px 0}
+.ct-result small{display:block;letter-spacing:.04em;text-transform:none}
+@media(max-width:950px){.ct-grid{grid-template-columns:1fr}#competition>summary{gap:5px;align-items:flex-start;flex-direction:column}#competition>summary span{margin-left:0}}

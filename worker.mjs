@@ -1,3 +1,4 @@
+import {competitionInput,runCompetition} from './competition.mjs'
 import {DurableObject} from 'cloudflare:workers'
 import robots from 'robots-parser'
 import {verifyEvidence,scenarioInput,makeCases,understand,rewrite,editorialInput,propose,validate,grade,extract,instruction,prompt} from './protocol.mjs'
@@ -134,6 +135,10 @@ async function ask(env,model,sys,data,send){
 async function run(env,body,scan,host,send){
  const models=env.FIREWORKS_API_KEY?{'DeepSeek Flash':'accounts/fireworks/models/deepseek-v4p1-flash','GLM Flash':'accounts/fireworks/models/glm-5p3-flash'}:cloud
  send({type:'start',id:crypto.randomUUID(),at:new Date(),models})
+ if(body.competitive){
+  const call=(i,sys,data)=>ask(env,Object.values(models)[i],sys,data,send)
+  return runCompetition(body.competitive,url=>capture(url,host),models,call,send)
+ }
  if(body.buyers){
   const {source,cases}=body.buyers
   const call=(i,sys,data)=>ask(env,Object.values(models)[i],sys,data,send)
@@ -190,14 +195,15 @@ async function run(env,body,scan,host,send){
 }
 export default {async fetch(req,env,ctx){
  const url=new URL(req.url)
- if(!['/api/v1/buyers','/api/v1/rewrite','/api/v1/observe','/api/v1/experiments'].includes(url.pathname))return new Response(null,{status:404})
+ if(!['/api/v1/competition','/api/v1/buyers','/api/v1/rewrite','/api/v1/observe','/api/v1/experiments'].includes(url.pathname))return new Response(null,{status:404})
  if(req.method!=='POST'||req.headers.get('origin')!==url.origin||req.headers.get('content-type')!=='application/json')return new Response(null,{status:403})
  if(!(await env.LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'anon'})).success)return new Response('Wait one minute before testing again.',{status:429})
  const scan=url.pathname.endsWith('observe')
  let body
  try{
   body=JSON.parse(await read(req.body,48000))
-  if(url.pathname.endsWith('/buyers')){
+  if(url.pathname.endsWith('/competition'))body={competitive:competitionInput(body)}
+  else if(url.pathname.endsWith('/buyers')){
    body={buyers:scenarioInput(body)}
    if(body.buyers.source.length>4800)throw Error()
   }else if(url.pathname.endsWith('/rewrite')){

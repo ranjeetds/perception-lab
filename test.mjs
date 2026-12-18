@@ -169,3 +169,31 @@ assert.deepEqual(evidence.map(m=>m.rows[0].supported),[true,false])
 const recovered={state:'Review',exact:true,value:'yes',verification:evidence[0].rows[0]}
 assert.equal(repairPlan([{rows:[recovered]}],hard,priceSource).edit,false)
 assert.equal(recovered.state,'Review')
+
+import {compareRankings,decodeBallot,competitionInput,runCompetition} from './competition.mjs'
+{
+ const ballots=[],pairs=['a','b','c'].map(x=>({windows:[x,x+' policy'],bridge:'Clarified'}))
+ const rank=(trial,variant)=>competitionInput({op:'rank',briefs:['one','two','three'],pairs,trial,variant})
+ const responses=picks=>({results:[1,2,3].map(id=>({id:String(id),picks,reason:'Meets the requirement'}))})
+ for(const t of [0,1]){
+  const original=rank(t,-1),revision=rank(t,0)
+  for(const i of [1,2]){
+   const j=original.order.indexOf(i)
+   assert.deepEqual(original.data.suppliers[j],revision.data.suppliers[j])
+  }
+  for(const input of [original,revision])await runCompetition(input,null,{one:'m1',two:'m2'},async()=>responses(input.variant===0?[t?'B':'A']:[]),event=>{
+   if(event.type==='ballots')ballots.push(...event.data)
+  })
+ }
+ const score=()=>compareRankings(ballots,0,['m1','m2'])
+ assert.equal(score().recommend,true)
+ ballots[0].results[0].picks=[0]
+ ballots[2].results[0].picks=[1,0]
+ assert.equal(score().recommend,false)
+ assert.equal(score().summary.demoted,1)
+ ballots[2].results[0].picks=[]
+ assert.equal(score().summary.lost,1)
+ assert.throws(()=>decodeBallot(responses(['A','A']),[0,1,2]))
+ ballots.pop()
+ assert.throws(score)
+}

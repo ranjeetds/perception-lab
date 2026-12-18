@@ -1,3 +1,4 @@
+import {mountCompetition} from './contest-ui.mjs'
 import {experiment,optimise,evaluateBuyers} from './client.mjs'
 import {sample,regression} from './fixtures.mjs'
 import {compare,decision} from './scoring.mjs'
@@ -6,6 +7,7 @@ const $=id=>document.getElementById(id),dialog=document.querySelector('dialog')
 const defaults=['DeepSeek','Kimi']
 let wind=true,active=null,last=null,timer,dirty=false
 const host=window.experimentHost
+mountCompetition($('competition'),host)
 const store='perception-runs-v1'
 let remember=false
 const history=[]
