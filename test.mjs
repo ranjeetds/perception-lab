@@ -24,3 +24,28 @@ assert.equal(grade([{...item,status:'ambiguous'}],sample.pages[0],[price])[0].st
 assert.equal(verdict('$29','$29 per year','$29 per year','$29 per year',price.question),'Conflict')
 assert.equal(verdict('$29','$39','$39','$39',price.question),'Conflict')
 assert.equal(summarize([{question:price.question,state:'Correct',value:'$29'},{question:price.question,state:'Correct',value:'$29 per month'}])[0].disagreement,false)
+
+import {optimise} from './client.mjs'
+const checks=['One','Two','Three'].map(quote=>({quote,question:'Which '+quote+'?',expected:quote}))
+const site={page:{text:'One Two Three'},discovery:{checks,persona:'Buyer'},baseline:[]}
+for(const scenario of ['pass','loss','tie','unstable']){
+ let round=0
+ const transport=async(path,{body})=>{
+  const input=JSON.parse(body)
+  assert.equal(input.checks.length,round>=2?3:2)
+  const events=[]
+  for(const name of ['one','two'])for(const index of [0,1]){
+   const rows=input.checks.map((c,i)=>{
+    if(i===0&&scenario==='loss'&&index)return {state:'Unknown'}
+    if(i===2&&!index&&scenario!=='tie'&&!(scenario==='unstable'&&round===3))return {state:'Unknown'}
+    return {state:'Correct'}
+   })
+   events.push({type:'result',index,rows,name,model:name})
+  }
+  round++
+  return new Response([...events,{type:'done'}].map(e=>JSON.stringify(e)+'\n').join(''))
+ }
+ const {optimisation}=await optimise(site,{transport})
+ assert.equal(round,4)
+ assert.equal(optimisation.recommendation.startsWith('B passed'),scenario==='pass')
+}

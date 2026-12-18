@@ -19,6 +19,10 @@ for(const path of ['/','/sample','/guide','/privacy','/workspace','/observatory'
  .replace('Check your Cloudflare Workers AI allowance before testing.','Shared daily limits apply. For Nexus testing, run the repository locally.')
  .replace('6,800','4,000').replace('8,000','4,800').replaceAll('maxlength="8000"','maxlength="4800"').replaceAll('8,000','4,800')
  .replace('Use a public HTML','Use a public HTML')
+ s=s.replaceAll('Mistral Small · Llama 3.1 · Built with Llama','Model names appear with each run')
+ .replaceAll('Mistral Small and Llama 3.1','see each run for active models')
+ .replaceAll('Cloudflare Workers AI','Workers AI').replaceAll('Workers AI','Fireworks or Workers AI')
+ .replace('four per comparison','four per comparison')
  await writeFile('dist/'+file+(file.includes('.')?'':'.html'),s)
 }
 await writeFile('dist/_headers',`/*

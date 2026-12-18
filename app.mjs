@@ -1,9 +1,9 @@
-import {experiment} from './client.mjs'
+import {experiment,optimise} from './client.mjs'
 import {sample,regression} from './fixtures.mjs'
 import {compare,decision} from './scoring.mjs'
 import {summarize} from './summary.mjs'
 const $=id=>document.getElementById(id),dialog=document.querySelector('dialog')
-const names=['DeepSeek','Kimi']
+const defaults=['DeepSeek','Kimi']
 let wind=true,active=null,last=null,timer,dirty=false
 const host=window.experimentHost
 const store='perception-runs-v1'
@@ -133,6 +133,20 @@ function render(){
  el('p',dirty?'Run again to check these edits. Earlier results are in run history.':'Run a test to see each model’s answer and its supporting passage.',out);return
  }
  const {input:data,results}=last
+ const names=last.models?Object.keys(last.models):defaults
+ const opt=last.optimisation
+ if(opt){
+  const section=el('section','',out,'issues')
+  el('h2',opt.recommendation,section)
+  el('p','Finalist '+(opt.winner+1)+' · '+(data.checks.length-opt.split)+' held-out questions · '+opt.wins+'/2 trials with new held-out matches · '+opt.losses+' losses',section)
+  for(const r of opt.rounds)el('p',r.label+' · '+r.scores.join(' vs '),section)
+  const layouts=el('details','',section)
+  el('summary','Inspect competing drafts',layouts)
+  opt.candidates.forEach((copy,i)=>{el('strong','Draft '+(i+1),layouts);el('blockquote',copy,layouts)})
+  el('small','Two repeats measure agreement only. The table shows the final trial.',section)
+ }
+ const usage=opt?.usage||last.usage||[]
+ if(usage.length)el('p','Fireworks · '+usage.length+' responses · $'+usage.reduce((s,u)=>s+u.listUSD,0).toFixed(5)+' at list rates before discounts. Check billing for settled charges.',out)
  const n=data.pages.length,count=n*2
  $('live').hidden=!active
  $('live').textContent='Testing '+results.length+' of '+count+' · '+names.map(name=>name+' '+results.filter(r=>r.name===name).length+'/'+n).join(' · ')
@@ -173,7 +187,7 @@ function render(){
  stat('Ambiguous',latest.filter(x=>x.state==='Ambiguous').length)
  stat('Split answers',disagreements.length)
  if(!active&&n===2){
- const conclusion=decision(results,data.checks.length)
+ const conclusion=opt?.recommendation||decision(results,data.checks.length)
  stats.after(el('p',conclusion,out,'decision'))
  const losses=data.checks.filter((c,i)=>changes.slice(i*2,i*2+2).includes('Regression'))
  const unclear=data.checks.filter((c,i)=>names.some(name=>find(name,1)?.rows[i].state==='Ambiguous'))
@@ -200,6 +214,7 @@ async function run(){
  try{
  await experiment(data,{...host?.options,signal:active.signal,onUpdate(e){
    if(e.type==='start')Object.assign(last,{id:e.id,at:e.at,models:e.models})
+   if(e.type==='usage')(last.usage??=[]).push(e)
    if(e.type==='result')last.results.push(e)
    if(e.type==='done')last.status=last.results.some(r=>r.error)?'Partial · retry available':'Complete'
    render()
@@ -212,7 +227,7 @@ async function run(){
 $('run').onclick=run
 $('save').onclick=()=>{
  const link=document.createElement('a')
- link.href=URL.createObjectURL(new Blob([JSON.stringify({...last,decision:last.input.pages.length===2?decision(last.results,last.input.checks.length):undefined},null,2)],{type:'application/json'}));link.download='experiment-'+last.at.slice(0,10)+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+ link.href=URL.createObjectURL(new Blob([JSON.stringify({...last,decision:last.optimisation?.recommendation??(last.input.pages.length===2?decision(last.results,last.input.checks.length):undefined)},null,2)],{type:'application/json'}));link.download='experiment-'+last.at.slice(0,10)+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
 $('history').onclick=()=>{
  const d=modal('Run history')
@@ -250,6 +265,24 @@ function reportSite(){
  el('h2',flags.length?flags.length+' questions to review':'All sampled answers matched the page',issues)
  for(const {c,readings} of flags)el('p',c.question+' · '+readings.map(r=>r.name+' '+r.state).join(' / '),issues)
  for(const gap of gaps)el('p','Potential content gap · '+gap,issues)
+ if(discovery.checks.length>=3){
+  el('h2','Optimise and verify',root)
+  el('p','Try two layouts built from source excerpts. Retest the strongest against the original twice with reserved questions. Refine the layout using missed answers. Uses up to 16 model calls.',root)
+  const start=button('Compare two drafts →',root,async()=>{
+   if(active)return
+   clearTimeout(timer);$('auto').checked=false
+   active=new AbortController();lock(true);start.disabled=true
+   try{
+    const result=await optimise(site,{...host?.options,signal:active.signal,progress:text=>$('phase').textContent=text})
+    last={...result,version:1,site,models:Object.fromEntries(result.results.map(r=>[r.name,r.model])),at:new Date().toISOString(),status:'Complete'}
+    history.unshift(last);history.splice(12);persist()
+    load(result.input);mode(true);$('phase').textContent=result.optimisation.recommendation
+    $('results').scrollIntoView({block:'center'})
+   }catch(e){$('phase').textContent=e.message}
+   finally{active=null;lock(false);changed(false)}
+  },'primary')
+  start.disabled=!!active
+ }
  if(!edits.length){
  el('p','No complete standalone statement was safe to highlight. Edit B manually and run the comparison.',root)
  return
@@ -301,6 +334,7 @@ $('scan').onsubmit=async event=>{
   load(e.input);record.input={persona:e.input.persona,pages:e.input.pages,checks:e.input.checks};$('preset').value='blank';mode(false);lock(true);reportSite()
   phase.textContent='Testing the extracted questions across both models…'
  }
+ if(e.type==='usage')(record.usage??=[]).push(e)
  if(e.type==='result'){record.results.push(e);site.baseline.push(e)}
  if(e.type==='suggestions'){site.edits=e.edits;site.gaps=e.gaps}
  if(e.type==='done')record.status=record.results.some(r=>r.error)?'Partial':'Complete'

@@ -2,9 +2,18 @@ import {DurableObject} from 'cloudflare:workers'
 import robots from 'robots-parser'
 import {propose,validate,grade,extract,instruction,prompt} from './protocol.mjs'
 
-const models={Mistral:'@cf/mistralai/mistral-small-3.1-24b-instruct',Llama:'@cf/meta/llama-3.1-8b-instruct-fp8-fast'}
+const cloud={Mistral:'@cf/mistralai/mistral-small-3.1-24b-instruct',Llama:'@cf/meta/llama-3.1-8b-instruct-fp8-fast'}
 const enc=new TextEncoder()
 export class DailyCap extends DurableObject{
+ async reserveFireworks(){
+  // Lifetime reservation, including failed calls. No daily reset or automatic recharge.
+  return this.ctx.storage.transaction(async tx=>{
+   const count=await tx.get('fireworksCalls')||0
+   if(count>=145)return false
+   await tx.put('fireworksCalls',count+1)
+   return true
+  })
+ }
  async reserve(amount){
   const day=new Date().toISOString().slice(0,10)
   return this.ctx.storage.transaction(async tx=>{
@@ -74,11 +83,26 @@ async function capture(value,host){
  }
  throw new Notice('Too many redirects.')
 }
-async function ask(env,model,sys,data){
+async function ask(env,model,sys,data,send){
  const body=JSON.stringify(data),max_tokens=1100
  const bytes=enc.encode(body+sys).length
  if(bytes>20000)throw new Notice('Use a shorter page or fewer questions.')
- const cost=Math.ceil((bytes+300)*(model===models.Mistral?0.032:0.005)+max_tokens*(model===models.Mistral?0.051:0.035))
+ if(env.FIREWORKS_API_KEY){
+  if(!await env.CAP.getByName('global').reserveFireworks())throw new Notice('Fireworks pilot limit reached.')
+  const response=await fetch('https://api.fireworks.ai/inference/v1/chat/completions',{
+   method:'POST',signal:AbortSignal.timeout(60000),
+   headers:{Authorization:'Bearer '+env.FIREWORKS_API_KEY,'Content-Type':'application/json'},
+   body:JSON.stringify({model,temperature:0.2,max_tokens:3200,messages:[{role:'system',content:sys},{role:'user',content:body}]})
+  })
+  if(!response.ok)throw new Notice('Fireworks returned HTTP '+response.status+'. No provider substitution.')
+  const json=await response.json(),u=json.usage
+  if(u&&Number.isFinite(u.prompt_tokens)&&Number.isFinite(u.completion_tokens)){
+   const outputRate=model.endsWith('120b')?0.60:0.50
+   send({type:'usage',model,input:u.prompt_tokens,output:u.completion_tokens,listUSD:(u.prompt_tokens*0.15+u.completion_tokens*outputRate)/1e6})
+  }
+  return JSON.parse(json.choices[0].message.content.trim().replace(/^```(?:json)?/i,'').replace(/```$/,''))
+ }
+ const cost=Math.ceil((bytes+300)*(model===cloud.Mistral?0.032:0.005)+max_tokens*(model===cloud.Mistral?0.051:0.035))
  if(!await env.CAP.getByName('global').reserve(cost))throw new Notice('Demo quota reached. Try again after midnight UTC or use the local build.')
  const output=await env.AI.run(model,{messages:[{role:'system',content:sys+' Respond in valid JSON only.'},{role:'user',content:body}],temperature:0,max_tokens})
  const answer=output.response??output.choices?.[0]?.message?.content
@@ -86,6 +110,7 @@ async function ask(env,model,sys,data){
  return JSON.parse((answer||'').replace(/<think>[\s\S]*?<\/think>/g,'').trim().replace(/^```(?:json)?\s*|\s*```$/gi,''))
 }
 async function run(env,body,scan,host,send){
+ const models=env.FIREWORKS_API_KEY?{'GPT OSS':'accounts/fireworks/models/gpt-oss-120b','GLM Flash':'accounts/fireworks/models/glm-5p3-flash'}:cloud
  send({type:'start',id:crypto.randomUUID(),at:new Date(),models})
  let input=body,page,discovery
  if(scan){
@@ -94,7 +119,7 @@ async function run(env,body,scan,host,send){
   send({type:'stage',message:'Finding claims with exact evidence…'})
   for(const model of Object.values(models)){
    try{
-    discovery={...extract(page,await ask(env,model,prompt+' Select four checks only. Use short verbatim quotes.',{page:page.text})),model}
+    discovery={...extract(page,await ask(env,model,prompt+' Select four checks only. Use short verbatim quotes.',{page:page.text},send)),model}
     break
    }catch(e){if(e instanceof Notice)throw e}
   }
@@ -109,7 +134,7 @@ async function run(env,body,scan,host,send){
    const start=Date.now()
    let rows,error
    try{
-    let items=await ask(env,model,instruction+' Start with [ and end with ]. Limit reasons to ten words. Quote the shortest exact phrase that contains the answer.',{buyer:input.persona,page:source,questions:input.checks.map((c,i)=>({id:i+1,question:c.question}))})
+    let items=await ask(env,model,instruction+' Start with [ and end with ]. Limit reasons to ten words. Quote the shortest exact phrase that contains the answer.',{buyer:input.persona,page:source,questions:input.checks.map((c,i)=>({id:i+1,question:c.question}))},send)
     if(!Array.isArray(items))items=items.answers||items.results||items.items
     if(Array.isArray(items))items=items.map(item=>({...item,status:item.status?.toLowerCase(),reason:item.reason??'',value:item.value??'',quote:item.quote??''}))
     rows=grade(items,source,input.checks)
