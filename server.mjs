@@ -2,7 +2,8 @@ import {page} from './pages.mjs'
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
-import {models,validate,evaluate} from './engine.mjs'
+import {rewrite,editorialInput} from "./protocol.mjs"
+import {ask,models,validate,evaluate} from './engine.mjs'
 import {capture,discover,suggest} from './site.mjs'
 const service=process.env.LAB_TOKEN
 const port=service?8099:8098,host='127.0.0.1:'+port
@@ -27,19 +28,20 @@ createServer(async(req,res)=>{
  res.setHeader('Content-Type',({'html':'text/html','css':'text/css','mjs':'text/javascript'})[file.split('.').pop()]+'; charset=utf-8')
  return end(200,data)
  }
+ const editing=req.url==="/api/v1/rewrite"
  const site=req.url==='/api/v1/observe'
- if(req.method!=='POST'||(!site&&req.url!=='/api/v1/experiments'))return end(404)
+ if(req.method!=='POST'||(!site&&!editing&&req.url!=='/api/v1/experiments'))return end(404)
  if(req.headers.origin!=='http://'+host||req.headers['content-type']!=='application/json')return end(403)
  let input
  try{
  let body=''
  req.setEncoding('utf8')
  for await(const chunk of req){body+=chunk;if(body.length>40000)return end(413,'Reduce page length.')}
- input=site?JSON.parse(body):validate(JSON.parse(body))
+ input=editing?editorialInput(JSON.parse(body)):site?JSON.parse(body):validate(JSON.parse(body))
  }catch{return end(400,'Use distinct questions and complete all fields.')}
  if(active)return end(409,'Another run is finishing. Try again shortly.')
  while(starts.length&&Date.now()-starts[0]>60000)starts.shift()
- if(starts.length>=8)return end(429,'Run limit reached. Wait a minute before retrying.')
+ if(starts.length>=10)return end(429,'Run limit reached. Wait a minute before retrying.')
  starts.push(Date.now())
  active=true
  const controller=new AbortController()
@@ -48,6 +50,10 @@ createServer(async(req,res)=>{
  const send=event=>{if(!res.destroyed)res.write(JSON.stringify(event)+'\n')}
  try{
  send({type:'start',id:randomUUID(),at:new Date(),models})
+ if(editing){
+  const draft=await rewrite(input,(index,sys,data)=>ask(Object.values(models)[index],sys,JSON.stringify(data),controller.signal))
+  send({type:'draft',draft});send({type:'done'});return
+ }
  const results=[]
  let page,discovery
  if(site){

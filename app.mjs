@@ -134,15 +134,37 @@ function render(){
  }
  const {input:data,results}=last
  const names=last.models?Object.keys(last.models):defaults
+ if(last.failure)el('p','Comparison incomplete. Showing only the original audit. '+last.failure,out,'decision')
  const opt=last.optimisation
  if(opt){
   const section=el('section','',out,'issues')
   el('h2',opt.recommendation,section)
   el('p','Finalist '+(opt.winner+1)+' · '+(data.checks.length-opt.split)+' held-out questions · '+opt.wins+'/2 trials with new held-out matches · '+opt.losses+' losses',section)
-  for(const r of opt.rounds)el('p',r.label+' · '+r.scores.join(' vs '),section)
+  if(opt.reviews){
+   const chosen=opt.reviews.find(r=>r.candidate===opt.winner)
+   el('h3','Proposed buyer summary',section)
+   for(const line of chosen.lines){
+    const row=el('details','',section,'claim')
+    el('summary',line.text,row)
+    el('small','Supporting passage from the original',row)
+    el('blockquote',line.evidence,row)
+   }
+   el('small','Open each sentence to check its evidence. Review conditions and pricing before using any copy.',section)
+   el('h3','Trial history',section)
+  }
+  for(const r of opt.rounds){
+   const count=r.results.filter(x=>x.index===0).reduce((n,x)=>n+x.rows.length,0)
+   const trial=el('details','',section,'claim')
+   el('summary',r.label+' · '+r.scores.map(s=>s+'/'+count).join(' → '),trial)
+   for(const reading of r.results){
+    el('strong',reading.name+(r.scores.length===2?(reading.index?' · Finalist':' · Original'):''),trial)
+    for(const row of reading.rows)el('p',row.question+' · '+row.state+' · '+(row.value||'No answer'),trial)
+   }
+  }
   const layouts=el('details','',section)
   el('summary','Inspect competing drafts',layouts)
-  opt.candidates.forEach((copy,i)=>{el('strong','Draft '+(i+1),layouts);el('blockquote',copy,layouts)})
+  opt.candidates.forEach((copy,i)=>{el('strong','Draft '+(i+1),layouts);el('blockquote',opt.reviews?copy.slice(0,-data.pages[0].length).trim():copy,layouts)})
+  for(const review of opt.reviews||[])if(review.warning)el('p','Editorial review · '+review.warning,layouts)
   el('small','Two repeats measure agreement only. The table shows the final trial.',section)
  }
  const usage=opt?.usage||last.usage||[]
@@ -267,8 +289,8 @@ function reportSite(){
  for(const gap of gaps)el('p','Potential content gap · '+gap,issues)
  if(discovery.checks.length>=3){
   el('h2','Optimise and verify',root)
-  el('p','Try two layouts built from source excerpts. Retest the strongest against the original twice with reserved questions. Refine the layout using missed answers. Uses up to 16 model calls.',root)
-  const start=button('Compare two drafts →',root,async()=>{
+  el('p','Write up to three buyer summaries. A second model checks each claim. Two final trials compare the strongest draft with the original using reserved questions. Up to 20 model calls before retries.',root)
+  const start=button('Write and test revisions →',root,async()=>{
    if(active)return
    clearTimeout(timer);$('auto').checked=false
    active=new AbortController();lock(true);start.disabled=true
@@ -278,7 +300,13 @@ function reportSite(){
     history.unshift(last);history.splice(12);persist()
     load(result.input);mode(true);$('phase').textContent=result.optimisation.recommendation
     $('results').scrollIntoView({block:'center'})
-   }catch(e){$('phase').textContent=e.message}
+   }catch(e){
+    const reason=active.signal.aborted?'Stopped':e.message
+    $('phase').textContent=reason
+    const original={persona:discovery.persona,pages:[page.text],checks:discovery.checks.map(({question,expected})=>({question,expected}))}
+    last={version:1,site,input:original,results:site.baseline,models:Object.fromEntries(site.baseline.map(r=>[r.name,r.model])),at:new Date().toISOString(),status:'Comparison incomplete · original only',failure:reason}
+    history.unshift(last);history.splice(12);persist();load(original);mode(false)
+   }
    finally{active=null;lock(false);changed(false)}
   },'primary')
   start.disabled=!!active

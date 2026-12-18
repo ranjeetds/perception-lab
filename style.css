@@ -20,3 +20,7 @@ table{border-collapse:collapse;width:100%;text-align:left;font-size:13px;min-wid
 @media print{body>aside,body>main,dialog{display:none!important}.paper{display:block;padding:10px;overflow-wrap:anywhere}.paper section{break-inside:avoid;margin:10px 0}.paper h2{margin-top:16px}body{background:white}}
 @media(max-width:850px){nav button{flex:none}.actions{flex-wrap:wrap}.foot{right:2px}.foot button{padding-inline:6px}}
 .foot a{font-size:13px;margin-left:12px;color:#5d5e63}@media(max-width:850px){.foot a{display:none}}
+.claim{padding:12px 0;border-top:1px solid #dedbd6;overflow-wrap:anywhere}
+.claim summary{cursor:pointer;line-height:1.55;font-size:14px;font-weight:550}
+.claim[open] summary{margin-bottom:12px}
+.claim blockquote{margin:10px 0;padding-left:14px;border-left:3px solid #9a9087}

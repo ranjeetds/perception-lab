@@ -26,26 +26,67 @@ assert.equal(verdict('$29','$39','$39','$39',price.question),'Conflict')
 assert.equal(summarize([{question:price.question,state:'Correct',value:'$29'},{question:price.question,state:'Correct',value:'$29 per month'}])[0].disagreement,false)
 
 import {optimise} from './client.mjs'
+import {rewrite} from './protocol.mjs'
 const checks=['One','Two','Three'].map(quote=>({quote,question:'Which '+quote+'?',expected:quote}))
 const site={page:{text:'One Two Three'},discovery:{checks,persona:'Buyer'},baseline:[]}
-for(const scenario of ['pass','loss','tie','unstable']){
- let round=0
+for(const scenario of ['pass','loss','tie','unstable','refine','reject']){
+ let training=0,validation=0,edits=0
  const transport=async(path,{body})=>{
-  const input=JSON.parse(body)
-  assert.equal(input.checks.length,round>=2?3:2)
-  const events=[]
-  for(const name of ['one','two'])for(const index of [0,1]){
-   const rows=input.checks.map((c,i)=>{
-    if(i===0&&scenario==='loss'&&index)return {state:'Unknown'}
-    if(i===2&&!index&&scenario!=='tie'&&!(scenario==='unstable'&&round===3))return {state:'Unknown'}
-    return {state:'Correct'}
-   })
-   events.push({type:'result',index,rows,name,model:name})
+  const input=JSON.parse(body),events=[]
+  if(path.endsWith('/rewrite')){
+   assert(!input.feedback.includes('Which Three?'))
+   if(edits&&scenario==='refine')assert(input.feedback.includes('Unknown'))
+   edits++
+   events.push({type:'draft',draft:{lines:scenario==='reject'?[]:[{text:'Revised '+edits,evidence:'One'}],warning:''}})
+  }else{
+   const paired=input.pages.length===2
+   if(paired)validation++
+   else training++
+   assert.equal(input.checks.length,paired?3:2)
+   for(const name of ['one','two'])for(const index of input.pages.keys()){
+    const rows=input.checks.map((c,i)=>{
+     let state='Correct'
+     if(!paired&&scenario==='refine'&&training===1)state='Unknown'
+     if(i===0&&scenario==='loss'&&index)state='Unknown'
+     if(i===2&&!index&&scenario!=='tie'&&!(scenario==='unstable'&&validation===2))state='Unknown'
+     return {...c,state}
+    })
+    events.push({type:'result',index,rows,name,model:name})
+   }
   }
-  round++
   return new Response([...events,{type:'done'}].map(e=>JSON.stringify(e)+'\n').join(''))
  }
- const {optimisation}=await optimise(site,{transport})
- assert.equal(round,4)
- assert.equal(optimisation.recommendation.startsWith('B passed'),scenario==='pass')
+ if(scenario==='reject'){
+  await assert.rejects(optimise(site,{transport}),/No new claims/)
+  assert.equal(edits,3)
+  continue
+ }
+ const {optimisation:o}=await optimise(site,{transport})
+ assert.equal(validation,2)
+ assert.equal(o.winner,scenario==='refine'?1:0)
+ assert.equal(o.recommendation.startsWith('B passed'),['pass','refine'].includes(scenario))
 }
+const original='Starter costs $15 per month and requires a yearly commitment.'
+const candidate={source:original,feedback:'',step:1,previous:''}
+const draft=await rewrite(candidate,async i=>i?{approved:[1,2]}:{lines:[
+ {text:'Starter costs $5.',evidence:original},
+ {text:'Free forever.',evidence:'Unrelated'},
+ {text:'With annual billing, Starter is $15 per month.',evidence:original}
+]})
+assert.equal(draft.lines.length,1)
+assert.match(draft.lines[0].text,/annual/)
+assert.equal(verdict('$179/year','$179 per year total','$179 per year total','$179 per year total','Total annual price?'),'Correct')
+assert.notEqual(verdict('$179/year','$179/month','$179/month','$179/month','Total annual price?'),'Correct')
+assert.notEqual(verdict('$179/year','$179','$179','$179','Total annual price?'),'Correct')
+assert.equal(verdict('$5 /month','$5','$5','$5','Monthly charge?'),'Correct')
+const billing='Plan costs $5/month, $60 billed yearly.'
+const checked=await rewrite({...candidate,source:billing},async i=>i?{approved:[1,2]}:{lines:[
+ {text:'Pay $5 monthly or $60 yearly.',evidence:billing},
+ {text:'Plan costs $5 monthly.',evidence:billing}
+]})
+assert.equal(checked.lines.length,0)
+assert.equal(verdict('5 monitors','5','includes 5 monitors','includes 5 monitors','How many monitors are included?'),'Correct')
+assert.notEqual(verdict('5 monitors','5','5 users','5 users','How many monitors are included?'),'Correct')
+assert.equal(verdict('300 emails','300 emails or more','300 emails or more','300 emails or more','What minimum is required?'),'Correct')
+assert.notEqual(verdict('300 emails','300 emails or more','300 emails or more','300 emails or more','What volume is included?'),'Correct')
+assert.notEqual(verdict('5 monitors','5','15 monitors','15 monitors','How many monitors are included?'),'Correct')

@@ -1,13 +1,22 @@
 export function canonical(value,question=''){
- const text=value.trim().toLowerCase().replace(/\s+/g,' ')
- if(/\bmonthly\b|per month/i.test(question)&&/^\$[\d,]+(?:\.\d+)?(?: per month| monthly|\/mo|\/month)?$/.test(text))
-   return text.replace(/(?: per month| monthly|\/mo|\/month)$/,'')
+ let text=value.trim().toLowerCase().replace(/[’‘]/g,"'").replace(/\s+/g,' ')
+ if(/\btotal\b/i.test(question)&&/^[$£€][\d,.]+(?:\s*\/year| per year) total$/.test(text))text=text.slice(0,-6)
+ if(/^[$£€][\d,.]+(?:\s*\/year| per year| annually)$/.test(text))return text.replace(/(?:\s*\/year| per year| annually)$/,'/year')
+ if(/\bstarting (?:monthly |annual )?price\b/i.test(question))text=text.replace(/^(?:starting at|from) (?=[$£€])/,'')
+ if(/\bminimum\b/i.test(question)&&/^\d/.test(text))text=text.replace(/ or more$/,'')
+ if(/\bhow long\b/i.test(question))text=text.replace(/^for as long as /,'as long as ')
+ if(/\bmonthly\b|per month/i.test(question)&&/^\$[\d,]+(?:\.\d+)?(?: per month| monthly|\s*\/mo|\s*\/month)?$/.test(text))
+   return text.replace(/(?: per month| monthly|\s*\/mo|\s*\/month)$/,'')
  if(/^the year [0-9]{4}$/.test(text))return text.slice(-4)
  return text
 }
 export function verdict(expected, value, quote, source,question) {
   if (!value || value==='unknown') return 'Unknown'
   if (!quote || !source.includes(quote) || !quote.toLowerCase().includes(value.toLowerCase())) return 'Unverified'
+  if(/^\d/.test(value)){
+   const at=quote.indexOf(value)
+   if(at<0||/[0-9.,]/.test(quote[at-1]||'')||/^([0-9]|[.,]\d)/.test(quote.slice(at+value.length)))return 'Unverified'
+  }
   const a=canonical(expected,question),b=canonical(value,question)
   if(a===b||sameSpan(a,b,question,quote))return 'Correct'
   if((a.includes(b)||b.includes(a))&&Math.min(a.length,b.length)>=3&&/[a-z]/i.test(a)&&/[a-z]/i.test(b))return 'Review'
@@ -26,7 +35,13 @@ export function compare(a,b) {
 function sameSpan(a,b,question,quote){
  if(!question)return false
  const [short,long]=a.length<b.length?[a,b]:[b,a]
- if(short.length<3||!quote.toLowerCase().includes(long))return false
+ if(!quote.toLowerCase().includes(long))return false
+ // A unit may be supplied by the question only when the quoted passage also contains it.
+ if(/^\d[\d,]*$/.test(short)&&long.startsWith(short+' ')&&/\bhow many\b/i.test(question)){
+  const unit=long.slice(short.length+1).replace(/\/mo$/,' per month')
+  if(/^[a-z ]+$/.test(unit)&&!/[0-9]/.test(unit)&&!/(?:only|maximum|minimum|more|less|up to|at least)/.test(unit)&&(' '+question.toLowerCase()+' ').includes(' '+unit+' '))return true
+ }
+ if(short.length<3)return false
  // A quoted denominator adds context to a count, without changing its bound.
  if(/\bhow many\b/i.test(question)&&/^(?:(?:at least|at most) )?\d+$/.test(a)&&
     b.startsWith(a+' of ')&&/^of (?:the )?\d+$/.test(b.slice(a.length+1))&&

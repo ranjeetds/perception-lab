@@ -1,6 +1,6 @@
 import {DurableObject} from 'cloudflare:workers'
 import robots from 'robots-parser'
-import {propose,validate,grade,extract,instruction,prompt} from './protocol.mjs'
+import {rewrite,editorialInput,propose,validate,grade,extract,instruction,prompt} from './protocol.mjs'
 
 const cloud={Mistral:'@cf/mistralai/mistral-small-3.1-24b-instruct',Llama:'@cf/meta/llama-3.1-8b-instruct-fp8-fast'}
 const enc=new TextEncoder()
@@ -9,7 +9,7 @@ export class DailyCap extends DurableObject{
   // Lifetime reservation, including failed calls. No daily reset or automatic recharge.
   return this.ctx.storage.transaction(async tx=>{
    const count=await tx.get('fireworksCalls')||0
-   if(count>=90)return false
+   if(count>=105)return false
    await tx.put('fireworksCalls',count+1)
    return true
   })
@@ -90,11 +90,21 @@ async function ask(env,model,sys,data,send){
  if(env.FIREWORKS_API_KEY){
   if(!await env.CAP.getByName('global').reserveFireworks())throw new Notice('Fireworks pilot limit reached.')
   if(data.questions)sys=sys.replace('Return a JSON array','Return a JSON object containing an "answers" array').replace('Start with [ and end with ].','')
-  const response=await fetch('https://api.fireworks.ai/inference/v1/chat/completions',{
+  const request=()=>fetch('https://api.fireworks.ai/inference/v1/chat/completions',{
    method:'POST',signal:AbortSignal.timeout(90000),
    headers:{Authorization:'Bearer '+env.FIREWORKS_API_KEY,'Content-Type':'application/json'},
    body:JSON.stringify({model,reasoning_effort:model.includes('deepseek')?'none':undefined,response_format:{type:"json_object"},temperature:0.1,max_tokens:3000,messages:[{role:'system',content:sys},{role:'user',content:body}]})
   })
+  let response=await request()
+  if(response.status===429||(response.status===402&&/rate limited/i.test((await response.clone().text()).slice(0,800)))){
+   const wait=Number(response.headers.get('Retry-After'))||20
+   if(wait<=30&&wait>0&&await env.CAP.getByName('global').reserveFireworks()){
+    send({type:'stage',message:'Fireworks is busy. Retrying once in '+wait+' seconds.'})
+    await new Promise(resolve=>setTimeout(resolve,wait*1000))
+    response=await request()
+   }
+   if(!response.ok)throw new Notice('Provider busy. Keep the original and retry in a few minutes.')
+  }
   if(!response.ok)throw new Notice('Fireworks returned HTTP '+response.status+'. No provider substitution.')
   const json=await response.json(),u=json.usage
   if(u&&Number.isFinite(u.prompt_tokens)&&Number.isFinite(u.completion_tokens)){
@@ -113,6 +123,10 @@ async function ask(env,model,sys,data,send){
 async function run(env,body,scan,host,send){
  const models=env.FIREWORKS_API_KEY?{'DeepSeek Flash':'accounts/fireworks/models/deepseek-v4p1-flash','GLM Flash':'accounts/fireworks/models/glm-5p3-flash'}:cloud
  send({type:'start',id:crypto.randomUUID(),at:new Date(),models})
+ if(body.editorial){
+  const draft=await rewrite(body.editorial,(index,sys,data)=>ask(env,Object.values(models)[index],sys,data,send))
+  send({type:'draft',draft});send({type:'done'});return
+ }
  let input=body,page,discovery
  if(scan){
   send({type:'stage',message:'Reading public page…'})
@@ -157,14 +171,18 @@ async function run(env,body,scan,host,send){
 }
 export default {async fetch(req,env,ctx){
  const url=new URL(req.url)
- if(!['/api/v1/observe','/api/v1/experiments'].includes(url.pathname))return new Response(null,{status:404})
+ if(!['/api/v1/rewrite','/api/v1/observe','/api/v1/experiments'].includes(url.pathname))return new Response(null,{status:404})
  if(req.method!=='POST'||req.headers.get('origin')!==url.origin||req.headers.get('content-type')!=='application/json')return new Response(null,{status:403})
  if(!(await env.LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'anon'})).success)return new Response('Wait one minute before testing again.',{status:429})
  const scan=url.pathname.endsWith('observe')
  let body
  try{
   body=JSON.parse(await read(req.body,48000))
-  if(!scan){
+  if(url.pathname.endsWith('/rewrite')){
+   body={editorial:editorialInput(body)}
+   if(body.editorial.source.length>4000)throw Error()
+  }else if(scan)body={url:body.url}
+  else{
    body=validate(body)
    if(body.pages.some(p=>p.length>4800))throw Error()
   }
