@@ -227,3 +227,32 @@ import {explainDecision} from './competition.mjs'
  assert.deepEqual(diagnosis.gaps,['email','alerts'])
  assert.equal(diagnosis.status,'Lost a shortlist place')
 }
+
+import {compress,countWords,levelBallot,discover,equalize} from './level.mjs'
+{
+ const original='original '.repeat(55).trim(),revision='revised '.repeat(55).trim()
+ const cards=[0,1,2].map(i=>({original:original+i,revision:revision+i}))
+ const briefs=['one','two','three'],order=[2,0,1]
+ const run=v=>levelBallot(cards,briefs,order,v)
+ assert.deepEqual(run(-1),run(-2))
+ for(const v of [0,1,2]){
+  const before=run(-1),after=run(v)
+  for(const [j,k] of order.entries()){
+   assert.equal(before.suppliers[j].pages[0]!==after.suppliers[j].pages[0],v===k)
+   assert.equal(countWords(before.suppliers[j].pages[0]),countWords(after.suppliers[j].pages[0]))
+  }
+ }
+ assert.equal(compress('Users can make use of alerts',[{from:'make use of',to:'use'}],2),'Users can use alerts')
+ assert.throws(()=>run(4))
+ assert.throws(()=>levelBallot([{original,revision:revision+' extra'},...cards.slice(1)],briefs,order,0))
+ const pages=['a','b'].map(url=>({url,text:'Monitoring alerts when users sign in.'}))
+ const sources=discover(pages,'alerts')
+ await assert.rejects(()=>equalize(sources,[{original,revision}],async()=>({ok:false})))
+ const events=[]
+ await runCompetition(competitionInput({op:'profile',urls:['a','b'],topic:'alerts'}),async url=>({url,text:url+' monitoring alerts'}),{},async(i,sys,data)=>{
+  assert.equal(data.briefs,undefined)
+  return data.copy?{ok:true,reason:'fixture'}:{original,revision}
+ },e=>events.push(e))
+ assert.equal(events[0].data.copy.revision,revision)
+ assert.deepEqual(competitionInput({op:'matched',trial:1,variant:2,briefs,cards}).data,run(2))
+}

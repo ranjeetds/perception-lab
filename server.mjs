@@ -8,7 +8,7 @@ import {ask,models,validate,evaluate} from './engine.mjs'
 import {capture,discover,suggest} from './site.mjs'
 const service=process.env.LAB_TOKEN
 const port=service?8099:8098,host='127.0.0.1:'+port
-const files=['competition.mjs','contest-ui.mjs','workspace.mjs','pages.css','index.html','client.mjs','app.mjs','style.css','scoring.mjs','summary.mjs','fixtures.mjs']
+const files=['level.mjs','competition.mjs','contest-ui.mjs','workspace.mjs','pages.css','index.html','client.mjs','app.mjs','style.css','scoring.mjs','summary.mjs','fixtures.mjs']
 let active=false
 const starts=[]
 createServer(async(req,res)=>{

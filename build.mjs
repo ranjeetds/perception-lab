@@ -1,7 +1,7 @@
 import {mkdir,readFile,writeFile} from 'node:fs/promises'
 import {page} from './pages.mjs'
 await mkdir('dist',{recursive:true})
-for(const path of ['/','/sample','/guide','/privacy','/workspace','/observatory','/wind-tunnel','/style.css','/pages.css','/workspace.mjs','/app.mjs','/competition.mjs','/contest-ui.mjs','/summary.mjs','/scoring.mjs','/client.mjs','/fixtures.mjs']){
+for(const path of ['/','/sample','/guide','/privacy','/workspace','/observatory','/wind-tunnel','/style.css','/pages.css','/workspace.mjs','/app.mjs','/level.mjs','/competition.mjs','/contest-ui.mjs','/summary.mjs','/scoring.mjs','/client.mjs','/fixtures.mjs']){
  const file=path.slice(1)||'index'
  let s=page(path)||await readFile(file.includes('.')?file:'index.html','utf8')
  s=s.replaceAll("['DeepSeek','Kimi']","['Mistral','Llama']").replaceAll('DeepSeek Flash','Mistral Small').replaceAll('Kimi K3.1','Llama 3.1').replaceAll('Fireworks Nexus','Workers AI').replaceAll('Nexus','Cloudflare Workers AI')

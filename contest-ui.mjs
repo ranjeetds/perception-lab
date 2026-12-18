@@ -9,7 +9,7 @@ export function mountCompetition(parent,host){
  el(heading,'small','Competitive test')
  el(heading,'strong','Would buyers shortlist you?')
  el(heading,'span','Compare 3 businesses ↗')
- const intro=el(parent,'p','Compare two pages per supplier. We check for a material misunderstanding, draft a clarification and test only your change against two unchanged competitors. Two models can select up to two suppliers or abstain.')
+ const intro=el(parent,'p','Compare two pages per supplier. Each trial changes one supplier while both rivals stay fixed. Two models can select up to two suppliers or abstain.')
  const form=el(parent,'form')
  const field=(node,title,placeholder,n=1500)=>{
   const label=el(node,'label',title),box=el(label,'input')
@@ -22,6 +22,11 @@ export function mountCompetition(parent,host){
   el(card,'h3',name)
   return [field(card,'Product page','example.com/product'),field(card,'Related documentation','example.com/help')]
  })
+ const mode=el(form,'select')
+ mode.setAttribute('aria-label','Comparison design')
+ for(const [value,text] of [['level','Matched evidence · automatic questions'],['custom','Custom questions · extra evidence']]){
+  const option=el(mode,'option',text);option.value=value
+ }
  const extra=field(form,'Extra evidence for your business (optional)','example.com/docs or a case study')
  extra.required=false
  const briefs=['Held-out buyer need','Important exception','Alternative use case'].map((title,i)=>field(form,title,['An agency needs a preview URL for each proposed change.','Previews must be private while production stays public.','A team needs automated builds for several customer projects.'][i],400))
@@ -30,6 +35,17 @@ export function mountCompetition(parent,host){
  const fresh=[1,2,3].map(n=>field(reserve,'Reserve question '+n,'Keep separate from the first round',400))
  for(const box of fresh)box.required=false
  el(form,'p','Use public pages only. The models receive selected excerpts and buyer briefs. Up to 18 calls or 30 with refinement before retries. This simulation cannot predict public app recommendations.','notice')
+ const note=el(form,'p','','notice')
+ mode.onchange=()=>{
+  const level=mode.value==='level'
+  for(const box of [extra,...briefs])box.parentElement.hidden=level
+  for(const b of briefs)b.required=!level
+  reserve.hidden=level
+  note.previousElementSibling.hidden=level
+  note.hidden=!level
+  note.textContent='Each supplier gets two public sources. Compare equal-word-count summaries of the same facts. Three questions are generated from the topic alone. Two models, two orders and an unchanged rerun. Up to 72 calls before retries. No pages are published.'
+ }
+ mode.onchange()
  const actions=el(form,'div','','actions')
  const start=el(actions,'button','Run competitive test →','primary')
  const stop=el(actions,'button','Stop');stop.type='button';stop.hidden=true
@@ -76,12 +92,14 @@ export function mountCompetition(parent,host){
  form.onsubmit=async e=>{
   e.preventDefault()
   if(active)return
+  const matched=mode.value==='level'
   const urls=fields.map(a=>a.map(x=>x.value.trim()))
-  if(new Set(urls.flat()).size!==6||new Set(briefs.map(x=>x.value.trim())).size!==3){state.textContent='Use six distinct URLs and three distinct buyer briefs.';return}
-  const unseen=fresh.map(x=>x.value.trim())
+  if(new Set(urls.flat()).size!==6||!matched&&new Set(briefs.map(x=>x.value.trim())).size!==3){state.textContent='Use six distinct URLs and three distinct buyer briefs.';return}
+  const unseen=matched?[]:fresh.map(x=>x.value.trim())
   if(unseen.some(Boolean)&&(!unseen.every(Boolean)||new Set([...briefs.map(x=>x.value.trim()),...unseen].map(x=>x.toLowerCase())).size!==6)){
    state.textContent='Supply three distinct reserve questions or leave all three empty.';return
   }
+  mode.disabled=true
   active=new AbortController()
   report={at:new Date().toISOString(),topic:topic.value.trim(),briefs:briefs.map(x=>x.value.trim()),packets:[],ballots:[],usage:[],status:'Incomplete'}
   const r=report
@@ -110,6 +128,47 @@ export function mountCompetition(parent,host){
   }
   try{
    const labels=[]
+   if(matched){
+    state.textContent='Generating independent buyer questions…'
+    r.design='Matched evidence'
+    r.briefs=await request({op:'questions',topic:r.topic})
+    for(const q of r.briefs)el(out,'p',q)
+    for(const pair of urls){
+     state.textContent='Reviewing equal-length drafts for supplier '+(labels.length+1)+' of 3…'
+     const profile=await request({op:'profile',topic:r.topic,urls:pair})
+     const name=new URL(profile.sources[0].url).hostname.replace(/^www\./,'')
+     if(labels.includes(name))throw Error('Choose three distinct suppliers')
+     labels.push(name);r.packets.push(profile)
+     const d=el(out,'details','','claim')
+     el(d,'summary',name+' · '+profile.lengths[0]+' words each')
+     for(const [title,text] of Object.entries(profile.copy)){el(d,'h3',title);el(d,'p',text)}
+     for(const p of profile.sources){el(d,'small',p.url);el(d,'blockquote',p.excerpt)}
+     el(d,'p','Model review · '+profile.review.reason)
+    }
+    const cards=r.packets.map(p=>p.copy)
+    for(const trial of [0,1])for(const variant of (trial?[2,1,0,-2,-1]:[-1,-2,0,1,2])){
+     state.textContent='Reading matched profiles · '+(r.ballots.length/2+1)+' of 10'
+     const votes=await request({op:'matched',trial,variant,briefs:r.briefs,cards})
+     if(!Array.isArray(votes)||votes.length!==2)throw Error('Incomplete ranking')
+     r.models??=votes.map(b=>b.model)
+     r.ballots.push(...votes)
+    }
+    r.results=labels.map((name,i)=>validateChallenge(r.ballots,i,r.models))
+    for(const [i,result] of r.results.entries()){
+     el(out,'h3',labels[i]+' · '+(result.recommend?'Review candidate':'Keep original'))
+     for(const model of r.models){
+      const rows=result.rows.filter(x=>x.model===model),s=measureShortlist(rows)
+      const d=el(out,'details','','claim')
+      el(d,'summary',r.ballots.find(b=>b.model===model).name+' · '+s.before+' / '+rows.filter(x=>x.control>=0).length+' → '+s.after+' of 6')
+      for(const x of rows){
+       el(d,'h4','Order '+(x.trial+1)+' · '+r.briefs[x.id-1])
+       el(d,'small','A / B / C · '+r.ballots.find(b=>b.trial===x.trial).order.map(k=>labels[k]).join(' / '))
+       for(const [title,b] of [['Original',x.original],['Rerun',x.rerun],['Revision',x.revision]])el(d,'p',title+' · '+(b.picks.map(k=>labels[k]).join(', ')||'None')+' · '+b.reason)
+      }
+     }
+    }
+    r.status='Complete';state.textContent='36 simulated decisions · original / unchanged rerun → revised. Verify facts before publication.';return
+   }
    for(const [i,pairUrls] of urls.entries()){
     state.textContent='Reading supplier '+(i+1)+' of 3…'
     const packet=await request({op:'collect',topic:r.topic,urls:pairUrls,extra:i===0?extra.value.trim():undefined})
@@ -165,6 +224,6 @@ export function mountCompetition(parent,host){
    }
    r.status='Complete';state.textContent='Complete · '+(r.firstRound?24:12)+' paired decisions. No website was changed.'
   }catch(error){state.textContent=active.signal.aborted?'Stopped. Results incomplete.':'Incomplete · '+error.message}
-  finally{active=null;stop.hidden=true;start.disabled=false;download.hidden=!r.packets.length;for(const i of form.querySelectorAll('input'))i.disabled=false}
+  finally{mode.disabled=false;active=null;stop.hidden=true;start.disabled=false;download.hidden=!r.packets.length;for(const i of form.querySelectorAll('input'))i.disabled=false}
  }
 }
