@@ -150,10 +150,11 @@ function render(){
    const card=el('div','',decisions)
    el('small',i?'B · Revised':'A · Original',card)
    el('strong',matched+'/'+total+' decisions',card)
+   if(cases[0]?.terms)el('p',samples.flatMap(x=>x.rows).filter(x=>x.exact).length+'/'+total+' exact totals',card)
    el('p',supported+'/'+total+' with support',card)
   }
   if(opt)el('small','Both validation trials combined. The detailed comparison below shows the last trial.',group)
-  el('p','A supported decision needs the right outcome, a passage from this version and an explanation that applies the rule to the buyer. An AI reviewer checks the explanation. Inspect its judgment before publishing.',group)
+  el('p',cases[0]?.terms?'Both readers must compute the total, decide against the budget and cite both unit prices. An arithmetic check scores each response.':'A supported decision needs the right outcome, a passage from this version and an explanation that applies the rule to the buyer. An AI reviewer checks the explanation. Inspect its judgment before publishing.',group)
   cases.forEach((c,i)=>{
    const row=el('details','',group,'claim')
    el('summary',(opt&&i>=opt.split?'Reserved · ':'')+c.question,row)

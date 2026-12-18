@@ -112,3 +112,36 @@ const judged=await understand('Max 3 seats',decisionCases,{a:'m1',b:'m2'},async(
 })
 assert.equal(judged[0].rows[0].state,'Review')
 assert.equal(judged[1].rows[0].state,'Unverified')
+
+import {makeCases,calculateCase} from './protocol.mjs'
+const priceSource='Basic $10 per month. Pro $18 per month.'
+const prices={currency:'USD',items:[{label:'Basic months',rate:10,quote:'Basic $10 per month'},{label:'Pro months',rate:18,quote:'Pro $18 per month'}]}
+const hard=await makeCases(priceSource,async(i,sys,data)=>{
+ if(!i)assert.deepEqual(data,{source:priceSource,labels:['Basic months','Pro months']})
+ return prices
+})
+assert.deepEqual(hard.map(x=>x.decision),['yes','no','yes','no'])
+assert.equal(hard[2].value,hard[2].limit)
+assert.equal(hard[1].value,196)
+assert.equal(calculateCase({...hard[0],terms:[{units:3,rate:.1},{units:4,rate:.039}],adjustment:0,limit:.456}).decision,'yes')
+assert.throws(()=>calculateCase({...hard[0],terms:[]}))
+const numeric=await understand(priceSource,[hard[0]],{a:'x',b:'y'},async(i,sys,data)=>{
+ assert.deepEqual(data,{page:priceSource,scenarios:[{id:1,question:hard[0].question}]})
+ return {answers:[{id:1,decision:'yes',amount:i?167:166,rates:[10,18],quotes:prices.items.map(x=>x.quote)}]}
+})
+assert.deepEqual(numeric.map(m=>m.rows[0].state),['Conflict','Correct'])
+
+let attempts=0
+await assert.rejects(optimise({...site,page:{text:priceSource+' Free plan'}},{transport:async(path,{body})=>{
+ const request=JSON.parse(body)
+ if(path.endsWith('/rewrite')){
+  attempts++
+  assert(request.feedback.includes('Basic $10'))
+  assert(!request.feedback.includes(hard[2].question))
+  const at=priceSource.length+1
+  return new Response(JSON.stringify({type:'draft',draft:{lines:[{at,end:at+9,text:'Free tier',evidence:'Free plan'}],warning:''}})+'\n{"type":"done"}\n')
+ }
+ assert(!request.cases)
+ return new Response(JSON.stringify({type:'buyers',data:hard})+'\n{"type":"done"}\n')
+}}),/No safe replacement/)
+assert.equal(attempts,3)

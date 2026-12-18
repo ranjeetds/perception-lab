@@ -77,10 +77,13 @@ export async function optimise(site,{progress=()=>{},...options}={}){
  let leader=[],winner=-1,top=-Infinity,previous='',warning=''
  for(let step=1;step<=3;step++){
   progress('Draft '+step+' · Writing and verifying claims')
-  const feedback=step===1?'Clarify the page for a new buyer. Repair hard-to-read passages without changing facts.':JSON.stringify(train.map((c,j)=>({question:c.question,readings:leader.map(r=>{
+  const focus=train.filter(c=>c.terms).flatMap(c=>c.quote.split(' … ')).filter(q=>q.length>=5&&source.includes(q))
+  const targets=[...new Set(focus)]
+  const direction=targets.length?'Edit these source passages in context. Separate the amount actually charged from monthly equivalents and preserve the billing period. '+JSON.stringify(targets).slice(0,680)+' ':''
+  const feedback=direction+(step===1?warning+' '+'Clarify the page for a new buyer. Repair hard-to-read passages without changing facts.':JSON.stringify(train.map((c,j)=>({question:c.question,readings:leader.map(r=>{
    const x=r.rows[j]
-   return {state:x.state,value:x.value?.slice(0,110),reason:x.reason?.slice(0,100)}
-  })}))).slice(0,2250)+' '+warning
+   return {state:x.state,amount:x.amount,value:x.value?.slice(0,110),reason:x.reason?.slice(0,100)}
+  })}))).slice(0,1400)+' '+warning.slice(0,280))
   let draft
   await experiment({source,step,previous,feedback},{...options,editing:true,url:'/api/v1/rewrite',onUpdate(e){
    if(e.type==='usage')usage.push(e)
@@ -88,6 +91,13 @@ export async function optimise(site,{progress=()=>{},...options}={}){
    if(e.type==='draft')draft=e.draft
   }})
   if(!draft)throw Error('Missing editorial review. Keep the original.')
+  if(targets.length){
+   draft.lines=draft.lines.filter(l=>targets.some(q=>{
+    const pos=source.indexOf(q,Math.max(0,l.at-q.length+1))
+    return pos>=0&&pos<l.end
+   }))
+   if(!draft.lines.length)draft.warning='The edit missed the relevant source passages. Replace the entire sentence containing each price.'
+  }
   reviews.push(draft)
   warning=draft.warning
   const summary=draft.lines.map(l=>l.text).join('\n')
@@ -114,7 +124,7 @@ export async function optimise(site,{progress=()=>{},...options}={}){
     const old=a.rows[j].state
     if(state!=='Correct')unresolved++
     if(old==='Correct'&&state!=='Correct')losses++
-    if(j>=split&&state==='Correct'&&!['Correct','Review'].includes(old)){
+    if(j>=split&&state==='Correct'&&(checks[j].terms?old==='Conflict':!['Correct','Review'].includes(old))){
      gain=true;held++
      const key=b.model+'|'+j
      repeated.set(key,(repeated.get(key)||0)+1)

@@ -9,9 +9,18 @@ export class DailyCap extends DurableObject{
   // Lifetime reservation, including failed calls. No daily reset or automatic recharge.
   return this.ctx.storage.transaction(async tx=>{
    const count=await tx.get('fireworksCalls')||0
-   if(count>=120)return false
+   const spent=await tx.get('pilotMicros')||0
+   if(count>=480||spent+11000>430000)return false
+   await tx.put('pilotMicros',spent+11000)
    await tx.put('fireworksCalls',count+1)
    return true
+  })
+ }
+ async settleFireworks(cost){
+  if(!Number.isSafeInteger(cost)||cost<0||cost>11000)return
+  return this.ctx.storage.transaction(async tx=>{
+   const spent=await tx.get('pilotMicros')||0
+   await tx.put('pilotMicros',Math.max(0,spent-11000+cost))
   })
  }
  async reserve(amount){
@@ -109,6 +118,7 @@ async function ask(env,model,sys,data,send){
   const json=await response.json(),u=json.usage
   if(u&&Number.isFinite(u.prompt_tokens)&&Number.isFinite(u.completion_tokens)){
    const [inputRate,outputRate]=model.includes('deepseek')?[0.30,1.20]:[0.15,0.50]
+   await env.CAP.getByName('global').settleFireworks(Math.ceil(u.prompt_tokens*inputRate+u.completion_tokens*outputRate))
    send({type:'usage',model,input:u.prompt_tokens,output:u.completion_tokens,listUSD:(u.prompt_tokens*inputRate+u.completion_tokens*outputRate)/1e6})
   }
   if(json.choices[0]?.finish_reason==='length')throw new Notice('Model output was truncated. Try a shorter excerpt.')

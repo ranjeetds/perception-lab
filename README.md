@@ -81,7 +81,7 @@ Results stream as newline-separated JSON over POST /api/v1/observe and /api/v1/e
 
 ## Optimisation and cost reporting
 
-Choose **Write and test revisions** after a URL audit. One model authors new buyer scenarios directly from the page and another checks the proposed answers. The writer receives no answer key. It replaces unique passages at their original offsets. Overlapping edits, changed numeric expressions, missing bounds and rejected claims are discarded. The second model checks replacements for lost information. Inspect each passage in context before publishing.
+Choose **Write and test revisions** after a URL audit. One model authors new buyer scenarios directly from the page and another solves them without seeing proposed answers. The writer receives no answer key. It replaces unique passages at their original offsets. Overlapping edits, changed numeric expressions, missing bounds and rejected claims are discarded. The second model checks replacements for lost information. Inspect each passage in context before publishing.
 
 The first draft sees only the source. Later drafts use development cases and reader feedback. The final half of cases (rounded up) is reserved for validation. Refinement stops after a perfect development score or three attempts. Each version is evaluated independently. Readers receive only the page and buyer situations. Each decision needs the correct outcome, an exact passage and a rationale applying the relevant constraints. A model checks the rationale and passage against the reference rule without reader names or version labels. This reviewer is also one of the two model families, so correlated errors remain possible.
 
@@ -91,7 +91,7 @@ Two fresh trials test the original and finalist. The recommendation requires zer
 
 On December 18, 2026 the Nexus pricing-page tests gave Buffer 9/12 vs 9/12 and 8/12 vs 8/12, and Basecamp 8/12 vs 8/12 twice. Buffer lost two previously supported readings across the trials despite unchanged totals. Both originals were retained.
 
-The Worker selects Fireworks serverless when the FIREWORKS_API_KEY secret is present. Without it the Worker uses Workers AI. Provider errors never trigger a silent fallback. Use a dedicated inference-only credential, set a provider-side budget and verify model availability. The Fireworks path reserves a maximum of 120 model attempts across the deployment lifetime, including failures. The usage panel multiplies returned prompt and completion counts by published model rates. This omits any discounts, other fees or billing adjustments. Reconcile against the provider ledger before quoting an actual price.
+The Worker selects Fireworks serverless when the FIREWORKS_API_KEY secret is present. Without it the Worker uses Workers AI. Provider errors never trigger a silent fallback. Use a dedicated inference-only credential, set a provider-side budget and verify model availability. The Fireworks path reserves up to 480 lifetime attempts with an additional $0.43 usage allowance from the introduction of metering. Each request reserves $0.011, with unused allowance released on measured usage and failed requests retaining their reservation. The usage panel multiplies returned prompt and completion counts by published model rates. This omits any discounts, other fees or billing adjustments. Reconcile against the provider ledger before quoting an actual price.
 
 ### Business-page evaluation · December 18, 2026
 
@@ -111,3 +111,10 @@ We reused the same 15 public-page captures and generated four scenarios per site
 | Supported decisions, reserved cases only across both trials | 114/120 | 118/120 |
 
 Ten original pages had perfect support in both trials. Fathom and Netlify improved support twice. Basecamp and Brevo each lost a supported answer in one trial. No edit passed the full recommendation rule. We observed an aggregate support gain in both trials, with no gain in decision accuracy. The earlier fact-extraction benchmark uses a different task and scoring method.
+
+
+### Quantitative buyer checks
+
+On pricing pages, two models must independently identify the same pair of prices and currency with literal excerpts. If this fails the lab tries qualitative decisions instead. Four quantitative scenarios vary the order of the units, adjustments and budget boundaries. Readers get only one version and the questions. The scorer uses integer millionths to check totals and compares both raw rates and literal excerpts. A correct decision alone earns no supported pass. An improvement in citations alone cannot qualify a quantitative rewrite for release.
+
+These are controlled comprehension checks. Review unit labels, scope and plan eligibility manually before acting. Matching a number in an excerpt does not guarantee that the excerpt identifies the right plan. Repeated readings reuse the same two model families and are not independent human validation.
