@@ -68,7 +68,7 @@ On the hosted SQLite test, one gained match and one lost match cancelled out. Th
 
 With the revised prompts and scoring, paired browser tests gave 12/12 → 12/12 on Python About via Nexus and 7/8 → 7/8 on SQLite About via Workers AI. The SQLite question incorrectly asked about typical size when the page described a possible size. Discovery now filters that unsupported assumption. Repeating six older SQLite questions on the saved page through Nexus gave 8/12 → 8/12.
 
-For PostgreSQL About we corrected the extracted reference to preserve “at least” and replayed both versions with the same three questions. Hosted results went from 4/6 to 5/6. Adding full source statements restored a verifiable PostGIS citation for Llama. Mistral still dropped the lower-bound qualifier. Keep the original pending review.
+For PostgreSQL About we corrected the extracted reference to preserve “at least” and replayed both versions with the same three questions. Hosted results went from 4/6 to 5/6. Adding full source statements restored a verifiable PostGIS citation for Llama. Mistral still dropped the lower-bound qualifier. Keep the original pending review. On the identical pair through Nexus, rescoring the saved replies with quoted denominators accepted gave 6/6 on both versions. The apparent gain from shortening a count was purely wording.
 
 These are small paired observations. Changes in questions or scoring across experiments cannot establish copy improvement. The recommendation requires a confirmed gain, complete paired results and all revised readings supported. Check every reference against its context before relying on a score.
 

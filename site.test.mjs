@@ -37,3 +37,6 @@ const baseline=pair(0,['Unknown','Correct'])
 assert.match(decision([...baseline,...pair(1,['Correct','Correct'])],1),/^B passed/)
 assert.match(decision([...baseline,...pair(1,['Correct','Review'])],1),/^Keep A/)
 assert.match(decision(baseline,1),/^Incomplete/)
+const count='at least 170 of the 177'
+assert.equal(verdict('at least 170',count,count,count,'How many are supported?'),'Correct')
+assert.notEqual(verdict('170',count,count,count,'How many are supported?'),'Correct')

@@ -27,6 +27,10 @@ function sameSpan(a,b,question,quote){
  if(!question)return false
  const [short,long]=a.length<b.length?[a,b]:[b,a]
  if(short.length<3||!quote.toLowerCase().includes(long))return false
+ // A quoted denominator adds context to a count, without changing its bound.
+ if(/\bhow many\b/i.test(question)&&/^(?:(?:at least|at most) )?\d+$/.test(a)&&
+    b.startsWith(a+' of ')&&/^of (?:the )?\d+$/.test(b.slice(a.length+1))&&
+    Number(a.split(' ').at(-1))<=Number(b.split(' ').at(-1)))return true
  const acronym=long.match(/^(.+) \(([a-z]{2,8})\)$/)
  if(acronym&&short===acronym[1]&&short.split(/[ -]+/).map(w=>w[0]).join('')===acronym[2])return true
  const i=long.indexOf(short)
