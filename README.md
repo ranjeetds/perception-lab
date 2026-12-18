@@ -22,7 +22,8 @@ Development used AI coding assistance including Codex and Claude Code with **Fir
 | Runtime | Readers | URL workflow |
 | --- | --- | --- |
 | Local Nexus CLI | DeepSeek V4.1 Flash Ultra-fast and Kimi K3.1 Pro Ultra-fast | 6,800 characters, model-assisted editorial suggestions with source sentence highlights as fallback |
-| Hosted Cloudflare Workers AI | Mistral Small 3.1 and Llama 3.1 | 4,000 characters, up to four reference questions and source sentence highlights |
+| Live Fireworks serverless | DeepSeek V4.1 Flash and GLM 5.3 Flash | 4,000 characters, up to four questions and repeated comparisons |
+| Optional Cloudflare Workers AI | Mistral Small 3.1 and Llama 3.1 | 4,000 characters, up to four reference questions and source sentence highlights |
 
 The hosted demo uses its own bounded inference service so visitors never need the builder’s credentials. The two runtimes share the input protocol, grading and UI. Results can differ. Built with Llama. See [Llama 3.1 terms](https://www.llama.com/llama3_1/license/) and [model documentation](https://developers.cloudflare.com/workers-ai/models/). Provider terms apply.
 
@@ -74,7 +75,7 @@ These are small paired observations. Changes in questions or scoring across expe
 
 ## Deployment and boundaries
 
-Run `node build.mjs` and deploy with `npx wrangler deploy -c wrangler.jsonc` to a Cloudflare account with Workers AI and SQLite Durable Objects available. Use a unique Worker name and rate-limit namespace. See worker.mjs for the shared daily budget, per-IP throttling, origin checks and request limits. The budget conservatively estimates usage and is independent of other applications' usage on the account. Calls can time out or encounter provider limits. The hosted service accepts public HTML or plain text, checks robots rules, restricts redirects and never runs scripts from submitted pages. It cannot read login-only or JavaScript-only pages.
+Use `LAB_PROVIDER=fireworks node build.mjs` when deploying with a Fireworks secret. For the optional Workers AI version run `node build.mjs` and deploy with `npx wrangler deploy -c wrangler.jsonc` to a Cloudflare account with Workers AI and SQLite Durable Objects available. Use a unique Worker name and rate-limit namespace. See worker.mjs for the shared daily budget, per-IP throttling, origin checks and request limits. The budget conservatively estimates usage and is independent of other applications' usage on the account. Calls can time out or encounter provider limits. The hosted service accepts public HTML or plain text, checks robots rules, restricts redirects and never runs scripts from submitted pages. It cannot read login-only or JavaScript-only pages.
 
 Results stream as newline-separated JSON over POST /api/v1/observe and /api/v1/experiments. See client.mjs and protocol.mjs. Model output is untrusted. The lab does not publish edits. Use public material only. Text and questions are processed by the chosen provider. Browser history is opt-in for persisted storage. The hosted counter stores the day and usage total, not submitted content.
 
@@ -86,4 +87,4 @@ Only accept a draft with a new held-out match in both trials, zero losses and fu
 
 On December 18, 2026 the Nexus pricing-page tests gave Buffer 9/12 vs 9/12 and 8/12 vs 8/12, and Basecamp 8/12 vs 8/12 twice. Buffer lost two previously supported readings across the trials despite unchanged totals. Both originals were retained.
 
-The Worker selects Fireworks serverless when the FIREWORKS_API_KEY secret is present. Without it the Worker uses Workers AI. Provider errors never trigger a silent fallback. Use a dedicated inference-only credential, set a provider-side budget and verify model availability. The Fireworks path reserves a maximum of 145 model attempts across the deployment lifetime, including failures. The usage panel multiplies returned prompt and completion counts by published model rates. This omits any discounts, other fees or billing adjustments. Reconcile against the provider ledger before quoting an actual price.
+The Worker selects Fireworks serverless when the FIREWORKS_API_KEY secret is present. Without it the Worker uses Workers AI. Provider errors never trigger a silent fallback. Use a dedicated inference-only credential, set a provider-side budget and verify model availability. The Fireworks path reserves a maximum of 65 model attempts across the deployment lifetime, including failures. The usage panel multiplies returned prompt and completion counts by published model rates. This omits any discounts, other fees or billing adjustments. Reconcile against the provider ledger before quoting an actual price.

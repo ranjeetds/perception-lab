@@ -22,7 +22,14 @@ for(const path of ['/','/sample','/guide','/privacy','/workspace','/observatory'
  s=s.replaceAll('Mistral Small · Llama 3.1 · Built with Llama','Model names appear with each run')
  .replaceAll('Mistral Small and Llama 3.1','see each run for active models')
  .replaceAll('Cloudflare Workers AI','Workers AI').replaceAll('Workers AI','Fireworks or Workers AI')
- .replace('four per comparison','four per comparison')
+ if(process.env.LAB_PROVIDER==='fireworks'){
+  s=s.replaceAll('Fireworks or Workers AI','Fireworks AI')
+   .replaceAll('Model names appear with each run','DeepSeek V4.1 Flash · GLM 5.3 Flash')
+   .replaceAll('see each run for active models','DeepSeek V4.1 Flash and GLM 5.3 Flash')
+   .replaceAll('Shared daily limits apply.', 'Shared pilot limits apply.')
+   .replace(/ Built with Llama\. <a href="https:\/\/www.llama.com[^>]*>Llama 3.1 license<\/a>\./g,'')
+   .replaceAll('Mistral</strong>', 'DeepSeek</strong>').replaceAll('Llama</strong>', 'GLM</strong>')
+ }
  await writeFile('dist/'+file+(file.includes('.')?'':'.html'),s)
 }
 await writeFile('dist/_headers',`/*

@@ -9,7 +9,7 @@ export class DailyCap extends DurableObject{
   // Lifetime reservation, including failed calls. No daily reset or automatic recharge.
   return this.ctx.storage.transaction(async tx=>{
    const count=await tx.get('fireworksCalls')||0
-   if(count>=145)return false
+   if(count>=65)return false
    await tx.put('fireworksCalls',count+1)
    return true
   })
@@ -92,13 +92,13 @@ async function ask(env,model,sys,data,send){
   const response=await fetch('https://api.fireworks.ai/inference/v1/chat/completions',{
    method:'POST',signal:AbortSignal.timeout(60000),
    headers:{Authorization:'Bearer '+env.FIREWORKS_API_KEY,'Content-Type':'application/json'},
-   body:JSON.stringify({model,temperature:0.2,max_tokens:3200,messages:[{role:'system',content:sys},{role:'user',content:body}]})
+   body:JSON.stringify({model,reasoning_effort:model.includes('deepseek')?'none':undefined,temperature:0.2,max_tokens:2400,messages:[{role:'system',content:sys},{role:'user',content:body}]})
   })
   if(!response.ok)throw new Notice('Fireworks returned HTTP '+response.status+'. No provider substitution.')
   const json=await response.json(),u=json.usage
   if(u&&Number.isFinite(u.prompt_tokens)&&Number.isFinite(u.completion_tokens)){
-   const outputRate=model.endsWith('120b')?0.60:0.50
-   send({type:'usage',model,input:u.prompt_tokens,output:u.completion_tokens,listUSD:(u.prompt_tokens*0.15+u.completion_tokens*outputRate)/1e6})
+   const [inputRate,outputRate]=model.includes('deepseek')?[0.30,1.20]:[0.15,0.50]
+   send({type:'usage',model,input:u.prompt_tokens,output:u.completion_tokens,listUSD:(u.prompt_tokens*inputRate+u.completion_tokens*outputRate)/1e6})
   }
   return JSON.parse(json.choices[0].message.content.trim().replace(/^```(?:json)?/i,'').replace(/```$/,''))
  }
@@ -110,7 +110,7 @@ async function ask(env,model,sys,data,send){
  return JSON.parse((answer||'').replace(/<think>[\s\S]*?<\/think>/g,'').trim().replace(/^```(?:json)?\s*|\s*```$/gi,''))
 }
 async function run(env,body,scan,host,send){
- const models=env.FIREWORKS_API_KEY?{'GPT OSS':'accounts/fireworks/models/gpt-oss-120b','GLM Flash':'accounts/fireworks/models/glm-5p3-flash'}:cloud
+ const models=env.FIREWORKS_API_KEY?{'DeepSeek Flash':'accounts/fireworks/models/deepseek-v4p1-flash','GLM Flash':'accounts/fireworks/models/glm-5p3-flash'}:cloud
  send({type:'start',id:crypto.randomUUID(),at:new Date(),models})
  let input=body,page,discovery
  if(scan){
