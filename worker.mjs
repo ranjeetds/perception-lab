@@ -1,6 +1,6 @@
 import {DurableObject} from 'cloudflare:workers'
 import robots from 'robots-parser'
-import {validate,grade,extract,instruction,prompt} from './protocol.mjs'
+import {propose,validate,grade,extract,instruction,prompt} from './protocol.mjs'
 
 const models={Mistral:'@cf/mistralai/mistral-small-3.1-24b-instruct',Llama:'@cf/meta/llama-3.1-8b-instruct-fp8-fast'}
 const enc=new TextEncoder()
@@ -124,8 +124,7 @@ async function run(env,body,scan,host,send){
  }))
  if(scan){
   const checks=discovery.checks
-  const edits=checks.map((c,i)=>({id:i+1,flag:results.some(r=>!['Correct','Error'].includes(r.rows[i].state)),issue:'Make the page reference explicit in a buyer FAQ.',replacement:c.question+' '+c.expected}))
-    .sort((a,b)=>Number(b.flag)-Number(a.flag)).slice(0,2)
+  const edits=propose(page,checks,results)
   send({type:'suggestions',edits,gaps:[]})
  }
  send({type:'done'})

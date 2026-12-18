@@ -11,7 +11,7 @@ for(const path of ['/','/sample','/guide','/privacy','/workspace','/observatory'
  .replace('The local lab','The hosted demo').replace('This local lab','This hosted demo')
  .replace('No automatic model calls.','Live on Workers AI. Built with Fireworks Nexus.')
  .replace('Mistral Small · Llama 3.1','Mistral Small · Llama 3.1 · Built with Llama')
- .replace('Model-assisted editing uses extracted claims and readings.', 'The demo builds FAQ suggestions from source passages. Built with Llama. <a href="https://www.llama.com/llama3_1/license/">Llama 3.1 license</a>.')
+ .replace('Model-assisted editing uses extracted claims and readings.', 'The demo highlights complete statements from source passages. Built with Llama. <a href="https://www.llama.com/llama3_1/license/">Llama 3.1 license</a>.')
  .replaceAll('DeepSeek</strong>','Mistral</strong>').replaceAll('Kimi</strong>','Llama</strong>')
  .replace('The hosted service requests','Submitted pages and questions are processed by Cloudflare Workers AI. The hosted service requests')
  .replace('Only submit content','Use public test data only. Do not submit credentials or personal information. Only submit content')

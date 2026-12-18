@@ -21,8 +21,8 @@ Development used AI coding assistance including Codex and Claude Code with **Fir
 
 | Runtime | Readers | URL workflow |
 | --- | --- | --- |
-| Local Nexus CLI | DeepSeek V4.1 Flash Ultra-fast and Kimi K3.1 Pro Ultra-fast | 6,800 characters, model-assisted editorial suggestions with a source FAQ fallback |
-| Hosted Cloudflare Workers AI | Mistral Small 3.1 and Llama 3.1 | 4,000 characters, up to four reference questions and a source FAQ draft |
+| Local Nexus CLI | DeepSeek V4.1 Flash Ultra-fast and Kimi K3.1 Pro Ultra-fast | 6,800 characters, model-assisted editorial suggestions with source sentence highlights as fallback |
+| Hosted Cloudflare Workers AI | Mistral Small 3.1 and Llama 3.1 | 4,000 characters, up to four reference questions and source sentence highlights |
 
 The hosted demo uses its own bounded inference service so visitors never need the builder’s credentials. The two runtimes share the input protocol, grading and UI. Results can differ. Built with Llama. See [Llama 3.1 terms](https://www.llama.com/llama3_1/license/) and [model documentation](https://developers.cloudflare.com/workers-ai/models/). Provider terms apply.
 
@@ -63,6 +63,14 @@ These counts are from paired retests. A is the fresh control run, which can diff
 | Workers AI | PostgreSQL About | 2/6 | 0/6 |
 
 On the hosted SQLite test, one gained match and one lost match cancelled out. The PostgreSQL comparison included unsupported quotes and overlapping answer spans. Zero exact matches does not mean all answers were factually wrong. Python's crawler rules could not be checked from the hosted runtime, so we skipped that hosted page. The local Nexus run succeeded.
+
+### Follow-up accuracy audit
+
+With the revised prompts and scoring, paired browser tests gave 12/12 → 12/12 on Python About via Nexus and 7/8 → 7/8 on SQLite About via Workers AI. The SQLite question incorrectly asked about typical size when the page described a possible size. Discovery now filters that unsupported assumption. Repeating six older SQLite questions on the saved page through Nexus gave 8/12 → 8/12.
+
+For PostgreSQL About we corrected the extracted reference to preserve “at least” and replayed both versions with the same three questions. Hosted results went from 4/6 to 5/6. Adding full source statements restored a verifiable PostGIS citation for Llama. Mistral still dropped the lower-bound qualifier. Keep the original pending review.
+
+These are small paired observations. Changes in questions or scoring across experiments cannot establish copy improvement. The recommendation requires a confirmed gain, complete paired results and all revised readings supported. Check every reference against its context before relying on a score.
 
 ## Deployment and boundaries
 

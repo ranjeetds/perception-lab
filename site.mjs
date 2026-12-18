@@ -1,4 +1,4 @@
-import {prompt,extract,fixPrompt} from './protocol.mjs'
+import {propose,prompt,extract,fixPrompt} from './protocol.mjs'
 export {extract} from './protocol.mjs'
 import http from 'node:http'
 import https from 'node:https'
@@ -103,11 +103,6 @@ export async function suggest(page,checks,results,signal){
  seen.add(c.id)
  if(edits.length===3)break
  }
- for(const c of ranked){
- if(edits.length>=3)break
- if(seen.has(c.id)||(!c.flag&&edits.length))continue
- edits.push({id:c.id,flag:c.flag,issue:'Make the answer easier to locate with a direct question and answer.',replacement:c.question+' '+c.expected})
- if(edits.length>=3)break
- }
+ for(const e of propose(page,checks,results))if(!seen.has(e.id)&&edits.length<3)edits.push(e)
  return {edits,gaps:Array.isArray(draft?.gaps)?draft.gaps.filter(x=>typeof x==='string'&&x.length<=220).slice(0,2):[]}
 }

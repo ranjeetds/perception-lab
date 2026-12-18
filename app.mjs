@@ -1,6 +1,6 @@
 import {experiment} from './client.mjs'
 import {sample,regression} from './fixtures.mjs'
-import {compare} from './scoring.mjs'
+import {compare,decision} from './scoring.mjs'
 import {summarize} from './summary.mjs'
 const $=id=>document.getElementById(id),dialog=document.querySelector('dialog')
 const names=['DeepSeek','Kimi']
@@ -63,7 +63,7 @@ function modal(title){
 $('close').onclick=()=>dialog.close()
 $('help').onclick=()=>{
  const d=modal('Scoring and limits')
- for(const line of ['Each model sees one version at a time and only the questions and buyer context. Approved answers are withheld.','Correct means a match to the reference, which may be a claim from the page itself. We require an answer with a verbatim source passage containing the answer. Monthly prices accept explicit monthly suffixes. A matching quote does not guarantee a sound interpretation.','Ambiguous means the model reported competing readings with a matching passage. Unknown means missing information. Unverified means the quote or answer could not be checked.','Review covers overlapping answers and different descriptive phrases that need interpretation. They are excluded from gains and losses. A regression is a previously correct answer that became incorrect, unclear or unsupported. Errors are incomplete comparisons. Disagreement measures differing supported values on the same version.','Each test samples each model once per version. Repeat runs to assess variability. Use Settings for storage options. Export before reloading.'])el('p',line,d)
+ for(const line of ['Each model sees one version at a time and only the questions and buyer context. Approved answers are withheld.','Correct means a match to the reference, which may be a claim from the page itself. We require an answer with a verbatim source passage containing the answer. We also accept redundant subject words from the question and matching acronym expansions in the quoted passage. Monthly prices accept explicit monthly suffixes. A matching quote does not guarantee a sound interpretation.','Ambiguous means the model reported competing readings with a matching passage. Unknown means missing information. Unverified means the quote or answer could not be checked.','Review covers overlapping answers and different descriptive phrases that need interpretation. They are excluded from gains and losses. A regression is a previously correct answer that became incorrect, unclear or unsupported. Errors are incomplete comparisons. Disagreement measures differing supported values on the same version.','Each test samples each model once per version. Repeat runs to assess variability. Use Settings for storage options. Export before reloading.'])el('p',line,d)
 }
 function addFact(c={}){
  const row=el('div','',$('facts'),'fact')
@@ -173,8 +173,7 @@ function render(){
  stat('Ambiguous',latest.filter(x=>x.state==='Ambiguous').length)
  stat('Split answers',disagreements.length)
  if(!active&&n===2){
- const counts=[0,1].map(index=>results.filter(r=>r.index===index).flatMap(r=>r.rows).filter(x=>x.state==='Correct').length)
- const conclusion=results.some(r=>r.error)||results.length<4?'Incomplete comparison. Retry before deciding.':counts[1]<counts[0]?'Hold this draft. Fewer answers matched the reference. Inspect the changed cells.':changes.includes('Regression')?'Hold this draft. A previously correct answer regressed.':counts[1]===counts[0]?'No net gain in exact matches. Review the evidence before changing the page.':'More exact matches in this sample. Check qualifiers and repeat before publishing.'
+ const conclusion=decision(results,data.checks.length)
  stats.after(el('p',conclusion,out,'decision'))
  const losses=data.checks.filter((c,i)=>changes.slice(i*2,i*2+2).includes('Regression'))
  const unclear=data.checks.filter((c,i)=>names.some(name=>find(name,1)?.rows[i].state==='Ambiguous'))
@@ -213,7 +212,7 @@ async function run(){
 $('run').onclick=run
 $('save').onclick=()=>{
  const link=document.createElement('a')
- link.href=URL.createObjectURL(new Blob([JSON.stringify(last,null,2)],{type:'application/json'}));link.download='experiment-'+last.at.slice(0,10)+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+ link.href=URL.createObjectURL(new Blob([JSON.stringify({...last,decision:last.input.pages.length===2?decision(last.results,last.input.checks.length):undefined},null,2)],{type:'application/json'}));link.download='experiment-'+last.at.slice(0,10)+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
 $('history').onclick=()=>{
  const d=modal('Run history')
@@ -251,6 +250,10 @@ function reportSite(){
  el('h2',flags.length?flags.length+' questions to review':'All sampled answers matched the page',issues)
  for(const {c,readings} of flags)el('p',c.question+' · '+readings.map(r=>r.name+' '+r.state).join(' / '),issues)
  for(const gap of gaps)el('p','Potential content gap · '+gap,issues)
+ if(!edits.length){
+ el('p','No complete standalone statement was safe to highlight. Edit B manually and run the comparison.',root)
+ return
+ }
  el('h2','Suggested buyer summary',root)
  el('p','Review each sentence. Selected edits are added above the original sample for an A/B test. Nothing is published.',root,'notice')
  const boxes=[]
