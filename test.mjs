@@ -145,3 +145,7 @@ await assert.rejects(optimise({...site,page:{text:priceSource+' Free plan'}},{tr
  return new Response(JSON.stringify({type:'buyers',data:hard})+'\n{"type":"done"}\n')
 }}),/No safe replacement/)
 assert.equal(attempts,3)
+const reordered=await understand(priceSource,[hard[0]],{a:'x',b:'y'},async i=>({
+ answers:[{id:1,decision:'yes',amount:167,rates:[18,10],quotes:prices.items.map((x,k)=>i?x.quote:prices.items[1-k].quote)}]
+}))
+assert.deepEqual(reordered.map(m=>m.rows[0].state),['Correct','Unverified'])

@@ -219,9 +219,9 @@ export async function quantitative(source,cases,models,call){
    const a=hits[0],value=String(a.decision||'unclear').trim().toLowerCase()
    const amount=typeof a.amount==='number'?a.amount:null
    const exact=amount!==null&&Math.abs(amount-key.value)<0.0000005
-   const rates=key.terms.every((t,k)=>a.rates?.[k]===t.rate)
-   const quotes=Array.isArray(a.quotes)?a.quotes.filter(x=>typeof x==='string'):[]
-   const evidence=key.terms.every((t,k)=>quotes[k]?.length>=4&&source.includes(quotes[k])&&cited(quotes[k],t.rate))
+   const quotes=Array.isArray(a.quotes)?a.quotes.map(x=>typeof x==='string'?x:''):[]
+   const rates=Array.isArray(a.rates)&&a.rates.length===2&&[[0,1],[1,0]].some(order=>key.terms.every((t,k)=>a.rates[order[k]]===t.rate))
+   const evidence=rates&&quotes.length===2&&quotes.every((q,k)=>q.length>=4&&source.includes(q)&&cited(q,a.rates[k]))
    const state=value!==key.decision?'Conflict':!exact?'Conflict':!rates?'Review':!evidence?'Unverified':'Correct'
    return {question:key.question,value,amount,exact,rates:a.rates,quote:quotes.join(' … '),reason:String(a.reason||''),state,
     assessment:'Computed '+(amount??'unknown')+' · Key '+key.rule+' · '+(!rates?'Check the rate selection':!evidence?'Missing source support':'Both rates cited')}
