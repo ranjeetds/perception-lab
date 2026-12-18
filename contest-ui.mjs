@@ -1,5 +1,5 @@
 import {experiment} from './client.mjs'
-import {validateChallenge,nextRevision,refineEvidence,measureShortlist} from './competition.mjs'
+import {explainDecision,validateChallenge,nextRevision,refineEvidence,measureShortlist} from './competition.mjs'
 
 export function mountCompetition(parent,host){
  const el=(node,tag,text='',cls='')=>{
@@ -45,11 +45,15 @@ export function mountCompetition(parent,host){
  }
  const print=(r,labels)=>{
   const data=validateChallenge(r.ballots,0,r.models)
+  const selected=r.packets.map(p=>p.pair)
+  if(r.refinement)selected[0]={...selected[0],bridge:r.refinement.bridge}
+  for(const x of data.rows)x.diagnosis=explainDecision(x,r.briefs[x.id-1],selected)
   r.comparison=data
   const s=data.summary
   el(out,'h2',s.before+' → '+s.after+' shortlist appearances out of '+s.total)
   el(out,'p',s.gained+' gained · '+s.lost+' lost · '+s.firstBefore+' → '+s.firstAfter+' first choices')
   el(out,'p','Unchanged rerun · '+data.drift.after+' appearances. '+(data.drift.gained+data.drift.lost)+' inclusion changes without an edit.')
+  el(out,'p','Against both controls · '+data.rows.filter(x=>x.gain).length+' confirmed gains. Against either control · '+data.rows.filter(x=>x.lost).length+' losses and '+data.rows.filter(x=>x.demoted).length+' first-place demotions.')
   el(out,'strong',data.recommend?'Repeated gains on both models. Review the proposed wording.':'Keep the original. A repeatable gain without losses or demotions was not established.')
   for(const model of r.models){
    const rows=data.rows.filter(x=>x.model===model),m=measureShortlist(rows)
@@ -58,8 +62,10 @@ export function mountCompetition(parent,host){
     const d=el(out,'details','','claim')
     const pos=n=>n<0?'Out':n===0?'First':'Second'
     el(d,'summary','Trial '+(x.trial+1)+' · Brief '+x.id+' · '+pos(x.before)+' / '+pos(x.control)+' → '+pos(x.after))
-    el(d,'p',r.briefs[x.id-1]);el(d,'p','Unchanged rerun · '+x.rerun.reason)
-    for(const [title,b] of [['Before',x.original],['After',x.revision]]){
+    el(d,'p',r.briefs[x.id-1])
+    el(d,'strong',x.diagnosis.status)
+    el(d,'p',x.diagnosis.action)
+    for(const [title,b] of [['Before',x.original],['Unchanged rerun',x.rerun],['After',x.revision]]){
      el(d,'strong',title+' · '+(b.picks.map(k=>labels[k]).join(' → ')||'None'))
      el(d,'p',b.reason)
     }
@@ -81,9 +87,20 @@ export function mountCompetition(parent,host){
   const r=report
   out.replaceChildren();stop.hidden=false;download.hidden=true;start.disabled=true
   for(const i of form.querySelectorAll('input'))i.disabled=true
+  const transport=async(url,options)=>{
+   const send=host?.options?.transport||fetch
+   const response=await send(url,options)
+   if(response.status!==429)return response
+   state.textContent='Rate limit reached. Retrying in one minute…'
+   await new Promise((resolve,reject)=>{
+    const timer=setTimeout(resolve,61000)
+    options.signal.addEventListener('abort',()=>{clearTimeout(timer);reject(Error('Stopped'))},{once:true})
+   })
+   return send(url,options)
+  }
   async function request(body){
    let data
-   await experiment(body,{...host?.options,url:'/api/v1/competition',editing:true,signal:active.signal,onUpdate(event){
+   await experiment(body,{...host?.options,transport,url:'/api/v1/competition',editing:true,signal:active.signal,onUpdate(event){
     if(event.type==='stage')state.textContent=event.message
     if(event.type==='usage')r.usage.push(event)
     if(['packet','ballots'].includes(event.type))data=event.data

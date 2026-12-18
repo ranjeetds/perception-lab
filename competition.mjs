@@ -214,3 +214,17 @@ export function nextRevision(pair,analysis,comparison,briefs){
  }).sort((a,b)=>b.score-a.score||a.bridge.length-b.bridge.length)
  return ranked[0]||null
 }
+
+export function explainDecision(row,brief,pairs,target=0){
+ const tokens=text=>new Set(text.toLowerCase().match(/[a-z]{4,}/g)||[])
+ const terms=[...tokens(brief)].filter(t=>!['what','which','prefer','need','explicit','documented','with','from','must','that','this','have','their','when','team','wants'].includes(t))
+ const available=tokens(packet(pairs[target],true).join(' '))
+ const rivals=tokens(row.revision.picks.filter(i=>i!==target).flatMap(i=>pairs[i].windows).join(' '))
+ const gaps=terms.filter(t=>!available.has(t)&&rivals.has(t))
+ const status=row.lost?'Lost a shortlist place':row.demoted?'Lost first place':row.gain?'Gained against both controls':row.before!==row.control?'Unstable original ranking':row.after<0?'Unresolved omission':'Retained place'
+ const action=gaps.length?'Check rival evidence for '+gaps.join(', ')+'. Verify your own support before making a claim.':
+ row.lost||row.demoted?'Keep the original and check for lost context or stronger rival evidence.':
+ row.after<0?'Inspect the buyer rationale. Missing evidence and an actual capability gap remain unresolved.':
+ 'Verify source scope and plan conditions before use.'
+ return {status,gaps,action}
+}

@@ -219,3 +219,11 @@ import {validateChallenge,refineEvidence,nextRevision} from './competition.mjs'
  ballots.shift()
  assert.throws(check)
 }
+
+import {explainDecision} from './competition.mjs'
+{
+ const pairs=[{windows:['products','reports'],bridge:'reports'},{windows:['email alerts','reports'],bridge:'unused'}]
+ const diagnosis=explainDecision({lost:true,after:-1,revision:{picks:[1]}},'Email alerts and reports',pairs)
+ assert.deepEqual(diagnosis.gaps,['email','alerts'])
+ assert.equal(diagnosis.status,'Lost a shortlist place')
+}
