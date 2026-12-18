@@ -9,7 +9,7 @@ export class DailyCap extends DurableObject{
   // Lifetime reservation, including failed calls. No daily reset or automatic recharge.
   return this.ctx.storage.transaction(async tx=>{
    const count=await tx.get('fireworksCalls')||0
-   if(count>=65)return false
+   if(count>=90)return false
    await tx.put('fireworksCalls',count+1)
    return true
   })
@@ -89,10 +89,11 @@ async function ask(env,model,sys,data,send){
  if(bytes>20000)throw new Notice('Use a shorter page or fewer questions.')
  if(env.FIREWORKS_API_KEY){
   if(!await env.CAP.getByName('global').reserveFireworks())throw new Notice('Fireworks pilot limit reached.')
+  if(data.questions)sys=sys.replace('Return a JSON array','Return a JSON object containing an "answers" array').replace('Start with [ and end with ].','')
   const response=await fetch('https://api.fireworks.ai/inference/v1/chat/completions',{
-   method:'POST',signal:AbortSignal.timeout(60000),
+   method:'POST',signal:AbortSignal.timeout(90000),
    headers:{Authorization:'Bearer '+env.FIREWORKS_API_KEY,'Content-Type':'application/json'},
-   body:JSON.stringify({model,reasoning_effort:model.includes('deepseek')?'none':undefined,temperature:0.2,max_tokens:2400,messages:[{role:'system',content:sys},{role:'user',content:body}]})
+   body:JSON.stringify({model,reasoning_effort:model.includes('deepseek')?'none':undefined,response_format:{type:"json_object"},temperature:0.1,max_tokens:3000,messages:[{role:'system',content:sys},{role:'user',content:body}]})
   })
   if(!response.ok)throw new Notice('Fireworks returned HTTP '+response.status+'. No provider substitution.')
   const json=await response.json(),u=json.usage
