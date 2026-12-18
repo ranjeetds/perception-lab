@@ -92,13 +92,14 @@ export function compareRankings(ballots,target,models){
 const bounded=(s,n)=>typeof s==='string'&&!!s.trim()&&s.length<=n
 export function competitionInput(body){
  if(body?.op==='collect'){
-  const {urls,topic}=body
+  const {urls,topic,extra}=body
   if(!Array.isArray(urls)||urls.length!==2||!urls.every(x=>bounded(x,1500))||urls[0]===urls[1]||!bounded(topic,180))throw Error('Provide a topic and two pages')
-  return {op:'collect',urls,topic}
+  if(extra&&(!bounded(extra,1500)||urls.includes(extra)))throw Error('Use a separate evidence page')
+  return {op:'collect',urls,topic,extra}
  }
  if(body?.op==='rank'){
   const {trial,variant,briefs,pairs}=body
-  if(![0,1].includes(trial)||![-1,0].includes(variant)||!Array.isArray(pairs)||pairs.length!==3||!pairs.every(p=>Array.isArray(p?.windows)&&p.windows.length===2&&p.windows.every(w=>bounded(w,800)))||!bounded(pairs[0].bridge,450))throw Error('Invalid comparison')
+  if(![0,1].includes(trial)||![-2,-1,0].includes(variant)||!Array.isArray(pairs)||pairs.length!==3||!pairs.every(p=>Array.isArray(p?.windows)&&p.windows.length===2&&p.windows.every(w=>bounded(w,800)))||!bounded(pairs[0].bridge,450))throw Error('Invalid comparison')
   const order=trial?[2,0,1]:[0,1,2]
   return {op:'rank',trial,variant,order,data:contest(pairs,briefs,order,variant)}
  }
@@ -123,7 +124,9 @@ export async function runCompetition(input,capture,models,ask,send){
    const windows=[first,second].map(chunks=>Object.values(chunks).sort((a,b)=>score(b)-score(a))[0])
    pair={windows}
   }
-  send({type:'packet',data:{eligible,pair,review,pages:pages.map(p=>({url:p.url,title:p.title,at:p.at,total:p.total}))}})
+  const sources=input.extra?[...pages,await capture(input.extra)]:pages
+  if(new Set(sources.map(p=>p.url.split('#')[0])).size!==sources.length)throw Error('Duplicate evidence page')
+  send({type:'packet',data:{eligible,pair,review,sources:sources.map(({url,text})=>({url,text})),pages:pages.map(p=>({url:p.url,title:p.title,at:p.at,total:p.total}))}})
  }else{
   const results=await Promise.all(Object.entries(models).map(async([name,model],i)=>{
    const raw=await ask(i,shortlistPrompt,input.data)
@@ -132,4 +135,82 @@ export async function runCompetition(input,capture,models,ask,send){
   send({type:'ballots',data:results})
  }
  send({type:'done'})
+}
+
+// Only development terms enter retrieval. Buyer questions stay sealed until ranking.
+export function refineEvidence(topic,pair,pages,rivals){
+ const words=s=>new Set(s.toLowerCase().match(/[a-z0-9]{3,}/g)||[])
+ const terms=[...words(topic)].filter(x=>!['with','for','and','the','from','that','our','need'].includes(x))
+ const hits=text=>terms.filter(x=>words(text).has(x))
+ const current=hits(pair.windows.join(' ')),other=hits(rivals.flatMap(p=>p.windows).join(' '))
+ const pool=[]
+ for(const {url,text} of pages){
+  for(const block of text.split(/(?<=[.!?])\s+|\n/)){
+   if(block.length<=320)continue
+   for(const term of terms){
+    const i=block.toLowerCase().indexOf(term)
+    if(i<0)continue
+    const start=i<85?0:block.lastIndexOf(' ',i-70)+1
+    const end=block.indexOf(' ',i+110)
+    const quote=block.slice(start,end<0?undefined:end).trim()
+    if(quote.length>=34&&quote.length<=320&&!pair.windows.some(w=>w.includes(quote))&&!pool.some(p=>p.quote===quote))pool.push({url,quote,found:hits(quote)})
+   }
+  }
+  for(const match of text.matchAll(/[^.!?\n]+(?:[.!?]+(?=\s|$)|$)|[^\n]+/gm)){
+   const quote=match[0].trim()
+   if(quote.length<34||quote.length>320||pair.windows.some(w=>w.includes(quote))||pool.some(x=>x.quote===quote))continue
+   const found=hits(quote)
+   if(found.length)pool.push({url,quote,found})
+  }
+ }
+ const candidates=[]
+ for(const strategy of ['Close gaps','Differentiate','Broaden coverage']){
+  const sources=[],seen=new Set(current)
+  for(let round=0;round<3;round++){
+   const score=p=>p.found.reduce((n,x)=>n+(seen.has(x)?0:strategy==='Broaden coverage'?1:other.includes(x)===(strategy==='Close gaps')?3:1),0)
+   const next=pool.filter(p=>score(p)>0&&[...sources,p].map(q=>q.quote).join('\n').length<=440)
+    .sort((a,b)=>score(b)-score(a)||a.quote.length-b.quote.length)[0]
+   if(!next)break
+   sources.push(next)
+   next.found.forEach(x=>seen.add(x))
+  }
+  const bridge=sources.map(p=>p.quote).join('\n')
+  if(bridge&&!candidates.some(c=>c.bridge===bridge))candidates.push({strategy,bridge,sources,coverage:seen.size-current.length})
+ }
+ candidates.sort((a,b)=>b.coverage-a.coverage||a.bridge.length-b.bridge.length)
+ const available=hits(pages.map(p=>p.text).join(' '))
+ return {present:current,buried:available.filter(x=>!current.includes(x)),unverified:terms.filter(x=>!available.includes(x)),rivalOnly:other.filter(x=>!available.includes(x)),candidates,winner:candidates[0]}
+}
+
+export function validateChallenge(ballots,target,models){
+ const comparison=compareRankings(ballots,target,models)
+ const controls=ballots.filter(b=>b.variant===-2).map(b=>({...b,variant:-1}))
+ const second=compareRankings([...controls,...ballots.filter(b=>b.variant===target)],target,models)
+ const rows=comparison.rows.map((r,i)=>{
+  const control=second.rows[i]
+  const gain=r.before<0&&control.before<0&&r.after>=0
+  const lost=r.after<0&&(r.before>=0||control.before>=0)
+  const demoted=r.after!==0&&(r.before===0||control.before===0)
+  return {...r,control:control.before,rerun:control.original,gain,lost,demoted}
+ })
+ const repeat=models.every(model=>[1,2,3].some(id=>rows.filter(r=>r.model===model&&r.id===id&&r.gain).length===2))
+ const drift=measureShortlist(rows.map(r=>({...r,after:r.control})))
+ return {...comparison,rows,repeat,drift,second:second.summary,recommend:repeat&&!rows.some(r=>r.lost||r.demoted)}
+}
+
+// Rank evidence using only failures from the completed round. No reserve briefs here.
+export function nextRevision(pair,analysis,comparison,briefs){
+ if(comparison.recommend)return null
+ const misses=comparison.rows.filter(r=>r.after<0||r.demoted)
+ const weights=new Map()
+ for(const r of misses){
+  const tokens=new Set((briefs[r.id-1]+' '+r.revision.reason).toLowerCase().match(/[a-z]{5,}/g)||[])
+  for(const t of tokens)weights.set(t,(weights.get(t)||0)+(r.lost||r.demoted?3:1))
+ }
+ const options=analysis.candidates.flatMap(c=>[c,...c.sources.map(s=>({strategy:'Focused evidence',bridge:s.quote,sources:[s]}))])
+ const ranked=options.filter(c=>c.bridge!==pair.bridge).map(c=>{
+  const tokens=new Set(c.bridge.toLowerCase().match(/[a-z]{5,}/g)||[])
+  return {...c,score:[...tokens].reduce((n,t)=>n+(weights.get(t)||0),0)}
+ }).sort((a,b)=>b.score-a.score||a.bridge.length-b.bridge.length)
+ return ranked[0]||null
 }

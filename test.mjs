@@ -197,3 +197,25 @@ import {compareRankings,decodeBallot,competitionInput,runCompetition} from './co
  ballots.pop()
  assert.throws(score)
 }
+
+import {validateChallenge,refineEvidence,nextRevision} from './competition.mjs'
+{
+ const topic='reporting dashboards alerts',pair={windows:['Control','Policy']}
+ const src={url:'https://example.org/docs',text:'Reporting is available to administrators only. Dashboards show system alerts for each team.'}
+ const evidence=refineEvidence(topic,pair,[src],[{windows:['alerts','reports']}])
+ assert.equal(evidence.winner.coverage,3)
+ assert.ok(evidence.winner.sources.every(p=>src.text.includes(p.quote)))
+ const ballots=[]
+ for(const model of ['a','b'])for(const trial of [0,1])for(const variant of [-2,-1,0]){
+  ballots.push({model,trial,variant,order:trial?[2,0,1]:[0,1,2],results:[1,2,3].map(id=>({id,picks:variant===0&&id===1?[0]:[],reason:'Needs dashboards'}))})
+ }
+ const check=()=>validateChallenge(ballots,0,['a','b'])
+ assert.ok(check().recommend)
+ ballots[0].results[1].picks=[0]
+ assert.equal(check().recommend,false)
+ assert.equal(check().drift.gained,1)
+ const next=nextRevision({...pair,bridge:evidence.winner.bridge},evidence,check(),['one','two','three'])
+ assert.notEqual(next.bridge,evidence.winner.bridge)
+ ballots.shift()
+ assert.throws(check)
+}
