@@ -40,3 +40,8 @@ assert.match(decision(baseline,1),/^Incomplete/)
 const count='at least 170 of the 177'
 assert.equal(verdict('at least 170',count,count,count,'How many are supported?'),'Correct')
 assert.notEqual(verdict('170',count,count,count,'How many are supported?'),'Correct')
+
+{
+ const {plans}=readable('<main>Detailed plan conditions and limitations for the following features.<table><tr><th>Capability</th><th>Starter</th><th>Team</th></tr><tr><th>Retries</th><td></td><td>Up to 5</td></tr><tr><td colspan="3">Extra conditions</td></tr><tr><td>Storage</td><td>1</td><td>4</td></tr></table></main>','text/html')
+ assert.deepEqual(plans,[{feature:'Retries',values:[{plan:'Starter',value:'Unknown'},{plan:'Team',value:'Up to 5'}]}])
+}

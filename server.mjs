@@ -73,6 +73,7 @@ createServer(async(req,res)=>{
  if(site){
  send({type:'stage',message:'Reading public page…'})
  page=await capture(input.url,controller.signal)
+ delete page.plans;delete page.searchText
  send({type:'stage',message:'Extracting buyer questions and source quotes…'})
  discovery=await discover(page,controller.signal)
  input=validate({pages:[page.text],persona:discovery.persona,checks:discovery.checks.map(({question,expected})=>({question,expected}))})

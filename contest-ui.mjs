@@ -1,3 +1,4 @@
+import {diagnosis} from './level.mjs'
 import {experiment} from './client.mjs'
 import {explainDecision,validateChallenge,nextRevision,refineEvidence,measureShortlist} from './competition.mjs'
 
@@ -22,6 +23,14 @@ export function mountCompetition(parent,host){
   el(card,'h3',name)
   return [field(card,'Product page','example.com/product'),field(card,'Related documentation','example.com/help')]
  })
+ const more=el(form,'details','','claim')
+ el(more,'summary','Additional sources · optional')
+ const extraPages=fields.map((_,i)=>['Technical guide','Plan comparison'].map(title=>{
+  const input=field(more,['Your business','Competitor 1','Competitor 2'][i]+' · '+title,'https://…')
+  input.required=false;return input
+ }))
+ const refineLabel=el(form,'label','Automatically refine your business and check again on fresh questions')
+ const refine=el(refineLabel,'input');refine.type='checkbox';refine.style.width='auto'
  const mode=el(form,'select')
  mode.setAttribute('aria-label','Comparison design')
  for(const [value,text] of [['level','Matched evidence · automatic questions'],['custom','Custom questions · extra evidence']]){
@@ -40,10 +49,11 @@ export function mountCompetition(parent,host){
   const level=mode.value==='level'
   for(const box of [extra,...briefs])box.parentElement.hidden=level
   for(const b of briefs)b.required=!level
+  more.hidden=refineLabel.hidden=!level
   reserve.hidden=level
   note.previousElementSibling.hidden=level
   note.hidden=!level
-  note.textContent='Each supplier gets two public sources. Compare equal-word-count summaries of the same facts. Three questions are generated from the topic alone. Two models, two orders and an unchanged rerun. Up to 72 calls before retries. No pages are published.'
+  note.textContent='Use two to four public pages per supplier, the same count for each. Compare equal-word-count summaries of the same facts. Three questions are generated from the topic alone. Two models, two orders and an unchanged rerun. Up to 72 calls before retries, plus up to 34 for two optional follow-ups. No pages are published.'
  }
  mode.onchange()
  const actions=el(form,'div','','actions')
@@ -93,8 +103,9 @@ export function mountCompetition(parent,host){
   e.preventDefault()
   if(active)return
   const matched=mode.value==='level'
-  const urls=fields.map(a=>a.map(x=>x.value.trim()))
-  if(new Set(urls.flat()).size!==6||!matched&&new Set(briefs.map(x=>x.value.trim())).size!==3){state.textContent='Use six distinct URLs and three distinct buyer briefs.';return}
+  const urls=fields.map((a,i)=>[...a,...(matched?extraPages[i].filter(x=>x.value.trim()):[])].map(x=>x.value.trim()))
+  if(new Set(urls.map(a=>a.length)).size!==1){state.textContent='Give each business the same number of public sources.';return}
+  if(new Set(urls.flat()).size!==urls.flat().length||!matched&&new Set(briefs.map(x=>x.value.trim())).size!==3){state.textContent='Use distinct public pages and distinct buyer briefs.';return}
   const unseen=matched?[]:fresh.map(x=>x.value.trim())
   if(unseen.some(Boolean)&&(!unseen.every(Boolean)||new Set([...briefs.map(x=>x.value.trim()),...unseen].map(x=>x.toLowerCase())).size!==6)){
    state.textContent='Supply three distinct reserve questions or leave all three empty.';return
@@ -154,8 +165,45 @@ export function mountCompetition(parent,host){
      r.ballots.push(...votes)
     }
     r.results=labels.map((name,i)=>validateChallenge(r.ballots,i,r.models))
+    r.followups=[]
+    let stable=false
+    if(refine.checked){
+     let result=r.results[0],profile=r.packets[0],questions=r.briefs
+     for(const round of [2,3]){
+      state.textContent='Checking fresh buyer needs · round '+round
+      const gap=diagnosis(result,questions,profile)
+      if(!result.recommend){
+       const next=await request({op:'repair',copy:profile.copy,sources:profile.sources,gap})
+       if(next.hold){el(out,'p','No reviewed equal-length edit. Keep the original.');break}
+       profile=next
+      }
+      const fresh=await request({op:'questions',topic:r.topic.slice(0,125)+(round===2?' · operational exceptions':' · recovery and migration constraints')})
+      if(fresh.some(q=>[...r.briefs,...r.followups.flatMap(f=>f.questions)].includes(q)))throw Error('Duplicate validation brief')
+      questions=fresh
+      const ballots=[]
+      for(const trial of [0,1])for(const variant of (trial?[0,-2,-1]:[-1,-2,0])){
+       const votes=await request({op:'matched',trial,variant,briefs:questions,cards:[profile.copy,...cards.slice(1)]})
+       ballots.push(...votes)
+      }
+      const next=validateChallenge(ballots,0,r.models)
+      r.followups.push({round,profile,questions,ballots,result:next,gap})
+      const d=el(out,'details','','claim')
+      el(d,'summary','Round '+round+' · '+next.summary.before+' / '+next.drift.after+' → '+next.summary.after+' of 12')
+      el(d,'p',profile.copy.revision)
+      for(const q of questions)el(d,'p',q)
+      el(d,'p','Losses against either control · '+next.rows.filter(x=>x.lost).length+' · Demotions · '+next.rows.filter(x=>x.demoted).length)
+      stable=result.recommend&&next.recommend
+      if(stable)break
+      result=next
+     }
+     el(out,'strong',stable?'Repeated gains on two sets. Review the supporting sources.':'No repeated improvement. Keep the original.')
+    }
     for(const [i,result] of r.results.entries()){
      el(out,'h3',labels[i]+' · '+(result.recommend?'Review candidate':'Keep original'))
+     const audit=diagnosis(result,r.briefs,r.packets[i])
+     el(out,'p','Original rank changed on rerun · '+audit.unstable+' / 12. Lost or demoted against either control · '+audit.losses+'.')
+     if(audit.unknown.length)el(out,'p','Check documentation for '+audit.unknown.join(', ')+'. The excerpts leave these terms unverified.')
+     if(audit.buried.length)el(out,'p','Terms in evidence missing from the draft · '+audit.buried.join(', '))
      for(const model of r.models){
       const rows=result.rows.filter(x=>x.model===model),s=measureShortlist(rows)
       const d=el(out,'details','','claim')
@@ -167,7 +215,7 @@ export function mountCompetition(parent,host){
       }
      }
     }
-    r.status='Complete';state.textContent='36 simulated decisions · original / unchanged rerun → revised. Verify facts before publication.';return
+    r.status='Complete';state.textContent=(36+12*r.followups.length)+' simulated decisions · original / unchanged rerun → revised. Verify facts before publication.';return
    }
    for(const [i,pairUrls] of urls.entries()){
     state.textContent='Reading supplier '+(i+1)+' of 3…'

@@ -1,3 +1,4 @@
+import {planRows} from './level.mjs'
 import {propose,prompt,extract,fixPrompt} from './protocol.mjs'
 export {extract} from './protocol.mjs'
 import http from 'node:http'
@@ -58,11 +59,24 @@ export function readable(body,type){
  const title=$('title').first().text().trim().slice(0,150)
  $('script,style,iframe,noscript,nav,footer,svg,template,form,[hidden],[aria-hidden=true]').remove()
  $('sup,sub').each((_,e)=>$(e).replaceWith((e.name==='sup'?'^':'_')+'('+$(e).text().replace(/[<>]/g,'')+')'))
+ const tables=[]
+ $('table').each((_,table)=>{
+  const rows=[]
+  $(table).find('tr').each((_,tr)=>{
+   const cells=[]
+   $(tr).children('td,th').each((_,el)=>{
+    const cell=$(el)
+    cells.push({text:cell.text().replace(/\s+/g,' ').trim(),header:el.name==='th',span:Number(cell.attr('colspan')||1)>1||Number(cell.attr('rowspan')||1)>1})
+   })
+   rows.push(cells)
+  })
+  tables.push(rows)
+ })
  const root=$('main').first().text().trim().length>100?$('main').first():$('body')
  root.find('h1,h2,h3,h4,li,p,td,th,div,br,section,article').each((_,e)=>{$(e).before('\n').after('\n')})
  const text=(type.startsWith('text/plain')?body:root.text()).split(/\n/).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' ')
  if(text.length<60)throw Error('Too little readable text. Paste the rendered page into the editor instead.')
- return {title,text:text.slice(0,6800),total:text.length}
+ return {title,text:text.slice(0,6800),total:text.length,plans:planRows(tables),searchText:text.slice(0,32000)}
 }
 export async function capture(value,stop){
  let url=urlFor(value)

@@ -1,3 +1,4 @@
+import {planRows} from './level.mjs'
 import {competitionInput,runCompetition} from './competition.mjs'
 import {DurableObject} from 'cloudflare:workers'
 import robots from 'robots-parser'
@@ -77,19 +78,28 @@ async function capture(value,host){
   const type=res.headers.get('content-type')||''
   const raw=await read(res.body,1200000)
   let text='',title=''
+  const tables=[]
   if(type.startsWith('text/plain'))text=raw
   else if(type.startsWith('text/html')){
    const clean=await new HTMLRewriter().on('script,style,noscript,form,header nav,nav,footer,svg,template,iframe,[hidden]',{element:e=>e.remove()})
     .on('sup',{element(e){e.before('^(');e.after(')')}})
     .on('p,div,br,li,h1,h2,h3,td,th,section,article',{element(e){e.before(' ');e.after(' ')}})
     .transform(new Response(raw, {headers:{'content-type':'text/html'}})).text()
-   await new HTMLRewriter().on('title',{text(t){title+=t.text}})
+   let rows,cells,cell
+   await new HTMLRewriter()
+    .on('table',{element(e){rows=[];tables.push(rows);e.onEndTag(()=>{rows=null})}})
+    .on('tr',{element(e){cells=[];rows?.push(cells);e.onEndTag(()=>{cells=null})}})
+    .on('td,th',{element(e){
+     cell={header:e.tagName==='th',span:Number(e.getAttribute('colspan'))>1||Number(e.getAttribute('rowspan'))>1,text:''}
+     cells?.push(cell);e.onEndTag(()=>{cell=null})
+    },text(t){if(cell)cell.text=(cell.text+t.text).replace(/\s+/g,' ')}})
+    .on('title',{text(t){title+=t.text}})
     .on('body',{text(t){text+=t.text}})
     .transform(new Response(clean,{headers:{'content-type':'text/html'}})).arrayBuffer()
   }else throw new Notice('Use an HTML or text page.')
   text=text.replace(/&amp;/g,'&').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim()
   if(text.length<60)throw new Notice('Too little readable text. Try a static page.')
-  return {title:title.slice(0,150),url:url.href,text:text.slice(0,4000),total:text.length,at:new Date()}
+  return {plans:planRows(tables),searchText:text.slice(0,32000),title:title.slice(0,150),url:url.href,text:text.slice(0,4000),total:text.length,at:new Date()}
  }
  throw new Notice('Too many redirects.')
 }
@@ -155,6 +165,7 @@ async function run(env,body,scan,host,send){
  if(scan){
   send({type:'stage',message:'Reading public page…'})
   page=await capture(body.url,host)
+  delete page.plans;delete page.searchText
   send({type:'stage',message:'Finding claims with exact evidence…'})
   for(const model of Object.values(models)){
    try{

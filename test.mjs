@@ -256,3 +256,20 @@ import {compress,countWords,levelBallot,discover,equalize} from './level.mjs'
  assert.equal(events[0].data.copy.revision,revision)
  assert.deepEqual(competitionInput({op:'matched',trial:1,variant:2,briefs,cards}).data,run(2))
 }
+
+import {intentEvidence,keepsConditions,diagnosis,repairProfile} from './level.mjs'
+{
+ const a={url:'https://example.org',text:'Overview. '.repeat(750)+'Notifications are retried only if the server fails. Permanent failures are not retried.'}
+ const b={url:'https://example.org/plans',text:'Webhook service plan documentation for all customers.',plans:[{feature:'Webhook retries',values:[{plan:'Teams',value:'5 retries'}]}]}
+ const sources=intentEvidence([a,b],'notifications webhook retries')
+ assert.ok(sources.some(x=>x.excerpt.includes('Permanent failures are not retried.')))
+ assert.ok(sources.some(x=>x.row?.feature==='Webhook retries'))
+ assert.equal(keepsConditions({original:'Report spam complaints and subscription change events up to 5 times.',revision:'Report spam events 5 times.'}),false)
+ const profile={sources,copy:{original:'Reports.',revision:'Events.'}}
+ const gap=diagnosis({rows:[{before:0,control:1,after:-1,id:1,lost:true}]},['Webhook retries and suppression'],profile)
+ assert.deepEqual(gap.unknown,['suppression'])
+ assert.ok(gap.buried.includes('retry'))
+ assert.equal(gap.unstable,1)
+ assert.equal(await repairProfile(profile,gap,async()=>({lines:[]})),null)
+ assert.throws(()=>competitionInput({op:'profile',topic:'email',urls:['a','b','b']}))
+}
