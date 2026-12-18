@@ -1,0 +1,71 @@
+# Perception Lab
+
+[Try the hosted lab](https://perception-lab.ranjeetrdhumal.workers.dev/) · [Open the comparison editor](https://perception-lab.ranjeetrdhumal.workers.dev/wind-tunnel) · [Read the guide](https://perception-lab.ranjeetrdhumal.workers.dev/guide)
+
+What does an AI reader get wrong about a page, and does an edit help? Perception Lab turns that question into a paired experiment. It runs independently with no parent application or customer account required.
+
+## Try it in two minutes
+
+1. In **AI Observatory**, enter https://www.sqlite.org/about.html and select **Analyze page**. The lab extracts reference claims and generates buyer questions. Inspect the quoted passages first.
+2. Select a model verdict to compare its answer and rationale with the reference. Missing evidence, unsupported quotes and model failures are visible.
+3. Choose **Test selected fixes** to run **AI Wind Tunnel**. It tests the original and revised samples using the same questions. Check regressions even when the aggregate score looks good.
+4. Try the fictional **Pricing regression** preset to isolate a single change. Export JSON for inspection or print a report. Use the workspace to opt into browser-local saves.
+
+A scored match requires a value supported by the page excerpt and agreement with the reference under limited normalization. Different wording may require review even when it means the same thing. A page can itself be wrong. These are single-sample comprehension tests, not consumer search rankings or independent verification of a product.
+
+## Fireworks Ultra-fast Buildathon
+
+This standalone project was built during the December 2026 event. A pre-existing commercial workflow motivated the problem. Its separate integration, proprietary application code and client data are outside this entry. The public project includes both tools, scoring, UI, fetch logic, tests and deployment code. No external private code is needed to run it.
+
+Development used AI coding assistance including Codex and Claude Code with **Fireworks Nexus Auto**. Nexus Auto produced the initial disagreement summarizer. We corrected its distinct-value count into a boolean flag and added tests. The local experiment adapter also invokes two Ultra-fast model selections through Nexus, with tool access disabled and separate inputs per version. The reading prompt omits the reference answers. No model weights are distributed.
+
+| Runtime | Readers | URL workflow |
+| --- | --- | --- |
+| Local Nexus CLI | DeepSeek V4.1 Flash Ultra-fast and Kimi K3.1 Pro Ultra-fast | 6,800 characters, model-assisted editorial suggestions with a source FAQ fallback |
+| Hosted Cloudflare Workers AI | Mistral Small 3.1 and Llama 3.1 | 4,000 characters, up to four reference questions and a source FAQ draft |
+
+The hosted demo uses its own bounded inference service so visitors never need the builder’s credentials. The two runtimes share the input protocol, grading and UI. Results can differ. Built with Llama. See [Llama 3.1 terms](https://www.llama.com/llama3_1/license/) and [model documentation](https://developers.cloudflare.com/workers-ai/models/). Provider terms apply.
+
+## Local development
+
+Use Node 22 or later. Install Claude Code and follow the [Nexus setup guide](https://docs.fireworks.ai/nexus/quickstart) to connect it to your own account. Confirm the model IDs in engine.mjs are available with your plan. Run in a dedicated environment if you also use other agents.
+
+```sh
+npm ci --ignore-scripts
+npm test
+nexus claude status
+npm start
+```
+
+Open http://127.0.0.1:8098/. The local runner needs the claude executable on PATH. Use the default unset LAB_TOKEN for this server. The optional service mode is for loopback API calls only. Do not expose it to the internet. Never commit keys, exported reports or local configuration.
+
+## Reproduce the checks
+
+The offline tests cover scoring, uncertainty, duplicates, URL validation and HTML extraction. For a browser test, install Playwright locally and start the server first.
+
+```sh
+npm install --no-save --package-lock=false playwright
+npx playwright install chromium
+node live-check.cjs https://www.sqlite.org/about.html
+```
+
+This uses actual model quota. Set LAB_URL to the hosted origin to test that runtime. The check rejects a loopback target, scans the page, verifies quotes, runs selected revisions, exports evidence, opens history and checks mobile width. Results go into the ignored private directory. Running verify.mjs separately checks the fictional ambiguous, clear and price-regression fixtures with Nexus.
+
+## Observed results · December 18, 2026
+
+These counts are from paired retests. A is the fresh control run, which can differ from the first inspection. Different questions can be generated in each session.
+
+| Runtime | Page | A matches | B matches |
+| --- | --- | ---: | ---: |
+| Nexus | SQLite About | 4/12 | 4/12 |
+| Nexus | Python About | 8/12 | 7/12 |
+| Workers AI | SQLite About | 6/8 | 6/8 |
+| Workers AI | PostgreSQL About | 2/6 | 0/6 |
+
+On the hosted SQLite test, one gained match and one lost match cancelled out. The PostgreSQL comparison included unsupported quotes and overlapping answer spans. Zero exact matches does not mean all answers were factually wrong. Python's crawler rules could not be checked from the hosted runtime, so we skipped that hosted page. The local Nexus run succeeded.
+
+## Deployment and boundaries
+
+Run `node build.mjs` and deploy with `npx wrangler deploy -c wrangler.jsonc` to a Cloudflare account with Workers AI and SQLite Durable Objects available. Use a unique Worker name and rate-limit namespace. See worker.mjs for the shared daily budget, per-IP throttling, origin checks and request limits. The budget conservatively estimates usage and is independent of other applications' usage on the account. Calls can time out or encounter provider limits. The hosted service accepts public HTML or plain text, checks robots rules, restricts redirects and never runs scripts from submitted pages. It cannot read login-only or JavaScript-only pages.
+
+Results stream as newline-separated JSON over POST /api/v1/observe and /api/v1/experiments. See client.mjs and protocol.mjs. Model output is untrusted. The lab does not publish edits. Use public material only. Text and questions are processed by the chosen provider. Browser history is opt-in for persisted storage. The hosted counter stores the day and usage total, not submitted content.

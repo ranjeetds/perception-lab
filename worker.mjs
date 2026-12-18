@@ -1,0 +1,152 @@
+import {DurableObject} from 'cloudflare:workers'
+import robots from 'robots-parser'
+import {validate,grade,extract,instruction,prompt} from './protocol.mjs'
+
+const models={Mistral:'@cf/mistralai/mistral-small-3.1-24b-instruct',Llama:'@cf/meta/llama-3.1-8b-instruct-fp8-fast'}
+const enc=new TextEncoder()
+export class DailyCap extends DurableObject{
+ async reserve(amount){
+  const day=new Date().toISOString().slice(0,10)
+  return this.ctx.storage.transaction(async tx=>{
+   const old=await tx.get('usage')
+   const used=old?.day===day?old.used:0
+   if(used+amount>8500)return false
+   await tx.put('usage',{day,used:used+amount})
+   return true
+  })
+ }
+}
+class Notice extends Error{}
+async function read(stream,limit){
+ const reader=stream.getReader(), decoder=new TextDecoder()
+ let size=0,s=''
+ while(true){
+  const {done,value}=await reader.read()
+  if(done)return s+decoder.decode()
+  size+=value.byteLength
+  if(size>limit){await reader.cancel();throw new Notice('Page or request too large. Use a shorter excerpt.')}
+  s+=decoder.decode(value,{stream:true})
+ }
+}
+function safe(v,host){
+ let u
+ try{u=new URL(v)}catch{throw new Notice('Enter a valid public website URL.')}
+ if(!['https:','http:'].includes(u.protocol)||u.port||u.username||u.password||u.hostname===host||
+ !/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(u.hostname)||/\.(local|internal|test|localhost|invalid|workers\.dev)$/i.test(u.hostname))
+ throw new Notice('Only public website domains are supported.')
+ u.hash=''
+ return u
+}
+async function capture(value,host){
+ if(typeof value!=='string'||value.length>1500)throw new Notice('Enter a short public URL.')
+ let url=safe(/^[a-z]+:/i.test(value.trim())?value.trim():'https://'+value.trim(),host)
+ const request=u=>fetch(u,{redirect:'manual',headers:{'User-Agent':'PerceptionLab/1.0','Accept':'text/html,text/plain'},signal:AbortSignal.timeout(12000)})
+ for(let n=0;n<5;n++){
+  const robotUrl=new URL('/robots.txt',url)
+  let r=await request(robotUrl)
+  for(let i=0;i<3&&[301,302,303,307,308].includes(r.status)&&r.headers.has('location');i++){
+   r=await request(safe(new URL(r.headers.get('location'),r.url||robotUrl).href,host))
+  }
+  if(r.ok&&r.body){
+   if(robots(robotUrl.href,await read(r.body,300000)).isAllowed(url.href,'PerceptionLab')===false)throw new Notice('The site excludes automated access. Try another page.')
+  }else if(![404,410].includes(r.status))throw new Notice('Unable to check crawling rules. Try a canonical URL or paste an authorized excerpt.')
+  const res=await request(url)
+  if([301,302,303,307,308].includes(res.status)){
+   url=safe(new URL(res.headers.get('location'),url).href,host);continue
+  }
+  if(!res.ok||!res.body)throw new Notice('Website unavailable. Try another page or paste authorized text.')
+  const type=res.headers.get('content-type')||''
+  const raw=await read(res.body,1200000)
+  let text='',title=''
+  if(type.startsWith('text/plain'))text=raw
+  else if(type.startsWith('text/html')){
+   const clean=await new HTMLRewriter().on('script,style,noscript,form,header nav,nav,footer,svg,template,iframe,[hidden]',{element:e=>e.remove()})
+    .on('sup',{element(e){e.before('^(');e.after(')')}})
+    .on('p,div,br,li,h1,h2,h3,td,th,section,article',{element(e){e.before(' ');e.after(' ')}})
+    .transform(new Response(raw, {headers:{'content-type':'text/html'}})).text()
+   await new HTMLRewriter().on('title',{text(t){title+=t.text}})
+    .on('body',{text(t){text+=t.text}})
+    .transform(new Response(clean,{headers:{'content-type':'text/html'}})).arrayBuffer()
+  }else throw new Notice('Use an HTML or text page.')
+  text=text.replace(/&amp;/g,'&').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim()
+  if(text.length<60)throw new Notice('Too little readable text. Try a static page.')
+  return {title:title.slice(0,150),url:url.href,text:text.slice(0,4000),total:text.length,at:new Date()}
+ }
+ throw new Notice('Too many redirects.')
+}
+async function ask(env,model,sys,data){
+ const body=JSON.stringify(data),max_tokens=1100
+ const bytes=enc.encode(body+sys).length
+ if(bytes>20000)throw new Notice('Use a shorter page or fewer questions.')
+ const cost=Math.ceil((bytes+300)*(model===models.Mistral?0.032:0.005)+max_tokens*(model===models.Mistral?0.051:0.035))
+ if(!await env.CAP.getByName('global').reserve(cost))throw new Notice('Demo quota reached. Try again after midnight UTC or use the local build.')
+ const output=await env.AI.run(model,{messages:[{role:'system',content:sys+' Respond in valid JSON only.'},{role:'user',content:body}],temperature:0,max_tokens})
+ const answer=output.response??output.choices?.[0]?.message?.content
+ if(answer&&typeof answer==='object')return answer
+ return JSON.parse((answer||'').replace(/<think>[\s\S]*?<\/think>/g,'').trim().replace(/^```(?:json)?\s*|\s*```$/gi,''))
+}
+async function run(env,body,scan,host,send){
+ send({type:'start',id:crypto.randomUUID(),at:new Date(),models})
+ let input=body,page,discovery
+ if(scan){
+  send({type:'stage',message:'Reading public page…'})
+  page=await capture(body.url,host)
+  send({type:'stage',message:'Finding claims with exact evidence…'})
+  for(const model of Object.values(models)){
+   try{
+    discovery={...extract(page,await ask(env,model,prompt+' Select four checks only. Use short verbatim quotes.',{page:page.text})),model}
+    break
+   }catch(e){if(e instanceof Notice)throw e}
+  }
+  if(!discovery)throw new Notice('No verifiable claims returned. Try another page or the manual editor.')
+  input=validate({persona:discovery.persona,pages:[page.text],checks:discovery.checks.slice(0,4).map(({question,expected})=>({question,expected}))})
+  discovery.checks=discovery.checks.slice(0,4)
+  send({type:'source',input,discovery,page})
+ }
+ const results=[]
+ await Promise.all(Object.entries(models).map(async([name,model])=>{
+  for(const [index,source] of input.pages.entries()){
+   const start=Date.now()
+   let rows,error
+   try{
+    let items=await ask(env,model,instruction+' Start with [ and end with ]. Limit reasons to ten words. Quote the shortest exact phrase that contains the answer.',{buyer:input.persona,page:source,questions:input.checks.map((c,i)=>({id:i+1,question:c.question}))})
+    if(!Array.isArray(items))items=items.answers||items.results||items.items
+    if(Array.isArray(items))items=items.map(item=>({...item,status:item.status?.toLowerCase(),reason:item.reason??'',value:item.value??'',quote:item.quote??''}))
+    rows=grade(items,source,input.checks)
+   }catch(e){
+    if(e instanceof Notice)throw e
+    error='Invalid or unavailable model response. Retry this test.'
+    rows=input.checks.map(c=>({question:c.question,state:'Error',reason:error}))
+   }
+   const event={type:'result',name,model,index,ms:Date.now()-start,rows,error}
+   results.push(event);send(event)
+  }
+ }))
+ if(scan){
+  const checks=discovery.checks
+  const edits=checks.map((c,i)=>({id:i+1,flag:results.some(r=>!['Correct','Error'].includes(r.rows[i].state)),issue:'Make the page reference explicit in a buyer FAQ.',replacement:c.question+' '+c.expected}))
+    .sort((a,b)=>Number(b.flag)-Number(a.flag)).slice(0,2)
+  send({type:'suggestions',edits,gaps:[]})
+ }
+ send({type:'done'})
+}
+export default {async fetch(req,env,ctx){
+ const url=new URL(req.url)
+ if(!['/api/v1/observe','/api/v1/experiments'].includes(url.pathname))return new Response(null,{status:404})
+ if(req.method!=='POST'||req.headers.get('origin')!==url.origin||req.headers.get('content-type')!=='application/json')return new Response(null,{status:403})
+ if(!(await env.LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'anon'})).success)return new Response('Wait one minute before testing again.',{status:429})
+ const scan=url.pathname.endsWith('observe')
+ let body
+ try{
+  body=JSON.parse(await read(req.body,48000))
+  if(!scan){
+   body=validate(body)
+   if(body.pages.some(p=>p.length>4800))throw Error()
+  }
+ }catch{return new Response('Check the inputs and page length.',{status:400})}
+ const {readable,writable}=new TransformStream()
+ const writer=writable.getWriter()
+ const send=e=>writer.write(enc.encode(JSON.stringify(e)+'\n')).catch(()=>{})
+ ctx.waitUntil(run(env,body,scan,url.hostname,send).catch(e=>send({type:'failure',message:e instanceof Notice?e.message:'The site or model could not respond. Try again or test a pasted excerpt.'})).finally(()=>writer.close().catch(()=>{})))
+ return new Response(readable,{headers:{'Content-Type':'application/x-ndjson','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
+}}
