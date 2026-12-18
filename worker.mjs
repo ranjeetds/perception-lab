@@ -1,6 +1,6 @@
 import {DurableObject} from 'cloudflare:workers'
 import robots from 'robots-parser'
-import {scenarioInput,makeCases,understand,rewrite,editorialInput,propose,validate,grade,extract,instruction,prompt} from './protocol.mjs'
+import {verifyEvidence,scenarioInput,makeCases,understand,rewrite,editorialInput,propose,validate,grade,extract,instruction,prompt} from './protocol.mjs'
 
 const cloud={Mistral:'@cf/mistralai/mistral-small-3.1-24b-instruct',Llama:'@cf/meta/llama-3.1-8b-instruct-fp8-fast'}
 const enc=new TextEncoder()
@@ -10,7 +10,7 @@ export class DailyCap extends DurableObject{
   return this.ctx.storage.transaction(async tx=>{
    const count=await tx.get('fireworksCalls')||0
    const spent=await tx.get('pilotMicros')||0
-   if(count>=480||spent+11000>430000)return false
+   if(count>=600||spent+11000>430000)return false
    await tx.put('pilotMicros',spent+11000)
    await tx.put('fireworksCalls',count+1)
    return true
@@ -139,7 +139,7 @@ async function run(env,body,scan,host,send){
   const call=(i,sys,data)=>ask(env,Object.values(models)[i],sys,data,send)
   // Fireworks' non-reasoning reader can author a full case set within the output budget.
   const author=env.FIREWORKS_API_KEY?(i,sys,data)=>call(1-i,sys,data):call
-  const data=cases?await understand(source,cases,models,call):await makeCases(source,author)
+  const data=body.buyers.evidenceOnly?await verifyEvidence(source,cases,models,call):cases?await understand(source,cases,models,call):await makeCases(source,author)
   send({type:'buyers',data});send({type:'done'});return
  }
  if(body.editorial){

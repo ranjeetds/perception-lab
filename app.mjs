@@ -90,6 +90,10 @@ function reset(){
 }
 function mode(value){
  wind=value
+ document.body.dataset.view=wind?'wind':'observe'
+ $('place').textContent=wind?'Wind Tunnel':'Observatory'
+ $('chapter').textContent=wind?'01   /   Import original':'01   /   Website audit'
+
  if(!host&&['/observatory','/wind-tunnel'].includes(location.pathname))window.history.replaceState(null,'',wind?'/wind-tunnel':'/observatory')
  $('o').setAttribute('aria-current',!wind);$('w').setAttribute('aria-current',wind)
  $('alternate').hidden=!wind
@@ -103,6 +107,16 @@ function changed(schedule=true){
  clearTimeout(timer)
  $('ca').textContent=$('a').value.length+' / 8,000';$('cb').textContent=$('b').value.length+' / 8,000'
  const data=input()
+ const readout=$('readout')
+ readout.replaceChildren()
+ const words=s=>s.trim().split(/\s+/).filter(Boolean)
+ const a=words($('a').value),b=words($('b').value)
+ const signals=wind?[['Original',a.length+' words'],['Revision',b.length+' words'],['Buyer questions',data.checks.length]]:[['Source',site?'Website':$('preset').value==='blank'?'Manual':'Example'],['Passage',a.length+' words'],['Buyer questions',data.checks.length]]
+ for(const [name,value] of signals){
+  const box=el('div','',readout)
+  el('small',name,box);el('strong',String(value),box)
+ }
+ $('example').textContent=site?'Load example':'Scenario'
  $('add').disabled=data.checks.length>=8
  dirty=!!last&&JSON.stringify(data)!==JSON.stringify(last.input)
  if(!active){render();reportSite()}
@@ -121,7 +135,13 @@ function inspect(r,i){
  el('p',x.reason,d)
  if(x.assessment)el('p','Reasoning review · '+x.assessment,d)
  const hint={Review:'The wording differs. Check scope and meaning before treating this as a change.',Ambiguous:'Name the plan or condition directly instead of relying on surrounding context.',Conflict:'Check the approved value and correct the conflicting statement.',Unknown:'Add an explicit answer to the buyer question.',Unverified:'Review the original passage before accepting this interpretation.'}
- if(hint[x.state])el('p',hint[x.state],d)
+ if(x.verification?.supported)el('blockquote','Independent extraction · '+x.verification.quote,d)
+ if(x.diagnosis){
+  el('h3',x.diagnosis.kind,d)
+  el('p',x.diagnosis.action,d)
+  if(x.diagnosis.check)el('p','Calculator · '+x.diagnosis.check.result+' vs '+x.diagnosis.check.limit+' → '+x.diagnosis.check.decision+'. Raw score unchanged.',d)
+ }
+ else if(hint[x.state])el('p',hint[x.state],d)
  el('p',r.model+' · '+(r.ms/1000).toFixed(1)+'s including CLI overhead',d)
 }
 function render(){
@@ -151,7 +171,9 @@ function render(){
    el('small',i?'B · Revised':'A · Original',card)
    el('strong',matched+'/'+total+' decisions',card)
    if(cases[0]?.terms)el('p',samples.flatMap(x=>x.rows).filter(x=>x.exact).length+'/'+total+' exact totals',card)
-   el('p',supported+'/'+total+' with support',card)
+   el('p',supported+'/'+total+' supported on first reading',card)
+   const recovered=samples.flatMap(x=>x.rows).filter(x=>x.diagnosis?.kind==='Evidence recovered').length
+   if(recovered)el('p','Separate evidence check recovered '+recovered+' · '+(supported+recovered)+'/'+total+' verified',card,'recovery')
   }
   if(opt)el('small','Both validation trials combined. The detailed comparison below shows the last trial.',group)
   el('p',cases[0]?.terms?'Both readers must compute the total, decide against the budget and cite both unit prices. An arithmetic check scores each response.':'A supported decision needs the right outcome, a passage from this version and an explanation that applies the rule to the buyer. An AI reviewer checks the explanation. Inspect its judgment before publishing.',group)
@@ -165,11 +187,32 @@ function render(){
  if(opt){
   const section=el('section','',out,'issues')
   el('h2',opt.recommendation,section)
-  el('p','Finalist '+(opt.winner+1)+' · '+(data.checks.length-opt.split)+' held-out questions · '+opt.wins+'/2 trials with new held-out matches · '+opt.losses+' losses',section)
+  const diagnoses=new Map()
+  for(const round of opt.rounds)for(const r of round.results)for(const x of r.rows){
+   const dx=x.diagnosis
+   if(dx&&dx.kind!=='Supported'){
+    if(!diagnoses.has(dx.kind))diagnoses.set(dx.kind,[])
+    diagnoses.get(dx.kind).push({dx,x,r,round})
+   }
+  }
+  if(diagnoses.size)el('h3','Likely causes across all readings',section)
+  for(const [kind,items] of diagnoses){
+   const panel=el('details','',section,'claim diagnosis')
+   el('summary',kind+' · '+items.length+' readings',panel)
+   el('p',items[0].dx.action,panel)
+   for(const {x,dx,r,round} of items){
+    el('strong',r.name+' · '+round.label+' · '+(r.index?'B':'A'),panel)
+    el('p',x.question,panel)
+    el('blockquote',x.quote||'No supporting text',panel)
+    if(x.verification?.supported)el('p','Recovered evidence · '+x.verification.quote+' · Score unchanged',panel)
+    if(dx.check)el('p','Reader '+(x.amount??'—')+' / '+x.value+' · Calculator '+dx.check.result+' / '+dx.check.decision+' · Score unchanged',panel)
+   }
+  }
+  if(opt.winner>=0)el('p','Finalist '+(opt.winner+1)+' · '+(data.checks.length-opt.split)+' held-out questions · '+opt.wins+'/2 trials with new held-out matches · '+opt.losses+' losses',section)
   if(opt.reviews){
    const chosen=opt.reviews.find(r=>r.candidate===opt.winner)
-   el('h3',opt.cases?'Passage replacements':'Proposed buyer summary',section)
-   for(const line of chosen.lines){
+   if(chosen)el('h3',opt.cases?'Passage replacements':'Proposed buyer summary',section)
+   for(const line of chosen?.lines||[]){
     const row=el('details','',section,'claim')
     el('summary',line.text,row)
     el('small',opt.cases?'Replaces characters '+(line.at+1)+'–'+line.end:'Supporting passage from the original',row)
@@ -188,12 +231,12 @@ function render(){
    }
   }
   const layouts=el('details','',section)
-  el('summary','Inspect competing drafts',layouts)
+  layouts.hidden=!opt.candidates.length;el('summary','Inspect competing drafts',layouts)
   opt.candidates.forEach((copy,i)=>{el('strong','Draft '+(i+1),layouts);el('blockquote',opt.reviews&&!opt.cases?copy.slice(0,-data.pages[0].length).trim():copy,layouts)})
   for(const review of opt.reviews||[])if(review.warning)el('p','Editorial review · '+review.warning,layouts)
   el('small','Two repeats measure agreement only. They cannot establish a general improvement.',section)
  }
- const usage=opt?.usage||last.usage||[]
+ const usage=opt?[...(last.site?.scanUsage||[]),...opt.usage]:last.usage||[]
  if(usage.length)el('p','Fireworks · '+usage.length+' responses · $'+usage.reduce((s,u)=>s+u.listUSD,0).toFixed(5)+' at list rates before discounts. Check billing for settled charges.',out)
  const n=data.pages.length,count=n*2
  $('live').hidden=!active
@@ -302,6 +345,19 @@ function reportSite(){
  const h=el('div','',root,'line')
  el('h2',page.title||'Source page',h)
  el('small',discovery.checks.length+' quoted claims',h)
+ if(site.baseline?.length){
+  const chart=el('div','',root,'modelchart')
+  for(const reading of site.baseline){
+   const line=el('div','',chart)
+   el('strong',reading.name,line)
+   const marks=el('div','',line)
+   for(const x of reading.rows){
+    const mark=el('span','',marks,x.state==='Correct'?'hit':'miss')
+    mark.title=x.question+' · '+x.state
+   }
+   el('small',reading.rows.filter(x=>x.state==='Correct').length+' / '+reading.rows.length+' matched',line)
+  }
+ }
  el('p',page.url+' · '+new Date(page.at).toLocaleString(),root)
  el('p',(page.total>page.text.length?'Partial sample · '+page.text.length+' of '+page.total+' characters. ':'')+'These references come from the page. Check them against your records before relying on them.',root,'notice')
  const quotes=el('details','',root)
@@ -313,7 +369,7 @@ function reportSite(){
  })
  const current=input()
  const match=current.pages[0]===page.text&&JSON.stringify(current.checks)===JSON.stringify(discovery.checks.map(({question,expected})=>({question,expected})))&&current.persona===discovery.persona
- if((last?.optimisation?.cases||last?.cases)&&last.site===site){el('p','Wind Tunnel tests purchase decisions separately from the discovery questions above. Edit the revised text to rerun the same cases.',root);return}
+ if((last?.optimisation?.cases||last?.cases)&&last.site===site){if(last.optimisation?.winner===-1){el('p','The original was retained. Review the buyer evidence below or open Wind Tunnel to test your own revision.',root);return}el('p','Wind Tunnel tests purchase decisions separately from the discovery questions above. Edit the revised text to rerun the same cases.',root);return}
  if(!match){el('p','Inputs have changed. Original source passages are shown for reference only.',root,'Review');return}
  if(!edits)return
  const flags=discovery.checks.map((c,i)=>({c,readings:site.baseline.map(x=>({name:x.name,state:x.rows[i].state}))})).filter(x=>x.readings.some(y=>y.state!=='Correct'))
@@ -323,7 +379,7 @@ function reportSite(){
  for(const gap of gaps)el('p','Potential content gap · '+gap,issues)
  {
   el('h2','Optimise and verify',root)
-  el('p','Create independent buying scenarios, replace passages in place and refine up to three drafts. Two readers test the finalist twice. Reserved cases stay hidden from the editor. Up to 29 model calls before retries.',root)
+  el('p','Create independent buying scenarios, replace passages in place and refine up to three drafts. Two readers test the finalist twice. Reserved cases stay hidden from the editor. Extra calls verify missing evidence. Up to 48 model calls before retries.',root)
   const start=button('Write and test revisions →',root,async()=>{
    if(active)return
    clearTimeout(timer);$('auto').checked=false
@@ -332,7 +388,7 @@ function reportSite(){
     const result=await optimise(site,{...host?.options,signal:active.signal,progress:text=>{$('phase').textContent=text;$('status').textContent=text}})
     last={...result,version:1,site,models:Object.fromEntries(result.results.map(r=>[r.name,r.model])),at:new Date().toISOString(),status:'Complete'}
     history.unshift(last);history.splice(12);persist()
-    load(result.input);mode(true);$('phase').textContent=result.optimisation.recommendation
+    load(result.input);mode(result.input.pages.length===2);$('phase').textContent=result.optimisation.recommendation
     $('results').scrollIntoView({block:'center'})
    }catch(e){
     const reason=active.signal.aborted?'Stopped':e.message
@@ -367,7 +423,7 @@ $('scan').onsubmit=async event=>{
  if(e.type==='start')Object.assign(record,{id:e.id,at:e.at,models:e.models})
  if(e.type==='stage')phase.textContent=e.message
  if(e.type==='source'){
-  site={page:e.page,discovery:e.discovery,baseline:[]}
+  site={page:e.page,discovery:e.discovery,baseline:[],scanUsage:(record.usage??=[])}
   record.site=site;last=record;dirty=false
   load(e.input);record.input={persona:e.input.persona,pages:e.input.pages,checks:e.input.checks};$('preset').value='blank';mode(false);lock(true);reportSite()
   phase.textContent='Testing the extracted questions across both models…'

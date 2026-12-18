@@ -24,3 +24,47 @@ table{border-collapse:collapse;width:100%;text-align:left;font-size:13px;min-wid
 .claim summary{cursor:pointer;line-height:1.55;font-size:14px;font-weight:550}
 .claim[open] summary{margin-bottom:12px}
 .claim blockquote{margin:10px 0;padding-left:14px;border-left:3px solid #9a9087}
+
+/* Reading workspace */
+body{background:#f5f5f2;--border:#dedfdc;--accent:#c63325;--dim:#626361}
+aside{background:#191b1e;color:#ecece8;border:none;padding:30px 16px}
+aside .logo{color:#fff;letter-spacing:-.9px}aside .logo svg,.foot strong{color:#ff8168}
+aside small,.foot p,aside .foot a{color:#a9abae}
+aside nav button,.foot button{color:#cececc;gap:13px}
+aside nav button[aria-current=true]{background:#333539;color:white;box-shadow:inset 3px 0 #ff755f}
+aside nav button[aria-current=true] svg{color:#ff8168}
+aside nav button:hover:not(:disabled),aside .foot button:hover{background:#303135;color:white}
+.foot{border-color:#404144}
+main{padding:0 clamp(20px,4vw,65px) 80px}
+.crumb,.readout>div,.modelchart>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.crumb{height:55px;border-bottom:1px solid var(--border);font-size:12px;color:var(--dim)}
+.crumb strong,.crumb a{color:#292b2c;text-decoration:none}
+header{padding:25px 0 7px}h1{font-size:clamp(32px,3.2vw,52px);line-height:1.15;letter-spacing:-.055em;margin-bottom:7px}
+header p{font-size:15px;max-width:58ch}
+button.primary{box-shadow:inset 0 1px #ffffff36,0 2px 3px #42140814}
+button:focus-visible,a:focus-visible{outline:3px solid #fd8367;outline-offset:3px}
+.scan{background:#222528;color:#fff;overflow:hidden;position:relative;padding:26px 30px;border:0;border-radius:16px;margin-bottom:16px}
+.scan small{color:#ff937e;white-space:pre;font:600 11px ui-monospace,monospace}
+.scan form,.scan .notice,.scan #phase{position:relative;max-width:70%}
+.scan label{font-size:23px;letter-spacing:-.7px;margin:7px 0 13px}
+.scan input{color:#181a1d;padding:13px 15px}
+.scan .notice,.scan #phase{color:#d0d1ce}
+.art{position:absolute;right:-1%;height:100%;top:0;width:32%;display:grid;align-items:center;background:radial-gradient(#ffffff20 1px,transparent 1px) 0 0/15px 15px;color:#ff9178;mask-image:linear-gradient(90deg,transparent,black 18%)}
+.art svg{width:100%;stroke-width:.9}
+[data-view=observe] .flow,[data-view=wind] .optic{display:none}
+.readout,.modelchart{display:grid;grid-template-columns:repeat(3,1fr);background:white;border:1px solid var(--border);border-radius:12px;padding:16px 0}
+.readout>div{padding:0 20px;flex-wrap:wrap}.readout>div+div{border-left:1px solid var(--border)}
+.readout strong{font-variant-numeric:tabular-nums;font-size:16px}
+.bar{margin:22px 0 12px}.bar label{gap:8px}
+#pages section,.checks,#source,.output{border-radius:13px;box-shadow:0 2px 3px #191b1e04;padding:21px}
+#pages label{border-bottom:1px solid #ecece8;padding-bottom:13px}
+#pages textarea{font:normal 17px/1.65 Georgia,serif;min-height:118px;padding:15px 0 5px}
+#pages #alternate{border-top:3px solid #e86b54}
+.modelchart{grid-template-columns:1fr;gap:12px;margin:14px 0;padding:16px}
+.modelchart>div>div{flex:1;display:flex;gap:4px}.modelchart span{height:12px;flex:1;border-radius:3px}
+.modelchart .hit{background:#495054}.modelchart .miss{background:#ec7159}
+.diagnosis{border-left:3px solid #de644e;padding-left:12px}
+@media(max-width:1050px){.readout>div{align-items:start;flex-direction:column;gap:4px}.scan form,.scan .notice{max-width:79%}.art{width:24%}}
+@media(max-width:850px){aside{padding:14px}main{margin:0;padding:0 15px 50px}.crumb{height:42px}header{padding-top:16px}.foot{background:#191b1e}.scan{padding:20px}.scan form,.scan .notice,.scan #phase{max-width:100%}.art{height:75px;width:100px;opacity:.8}.readout>div{padding:0 10px}.readout strong{font-size:14px}.readout small{font-size:9px;letter-spacing:.5px}.actions{gap:6px}.actions button{font-size:12px;padding:9px}.modelchart>div{flex-wrap:wrap}.modelchart>div>div{order:3;flex-basis:100%}}
+@media(max-width:540px){.urlrow{flex-direction:column}.scan label{font-size:20px}.urlrow input{flex:auto}.bar{gap:9px}.readout>div{justify-content:start}.art{width:86px}#pages section,.checks,#source,.output{padding:15px}}
+.stats .recovery{background:#fff1e9;color:#91341b;padding:10px;border-radius:8px;margin-top:10px}

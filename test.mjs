@@ -50,8 +50,8 @@ for(const scenario of ['pass','loss','tie','unstable','refine','reject']){
    for(const name of ['one','two']){
     const rows=input.cases.map((c,i)=>{
      let state='Correct'
-     if(!paired&&scenario==='refine'&&training===1)state='Unknown'
-     if(i===0&&scenario==='loss'&&index)state='Unknown'
+     if(!paired&&(!index||scenario==='refine'&&training===2))state='Unknown'
+     if(paired&&i===0&&scenario==='loss'&&index)state='Unknown'
      if(i===2&&!index&&scenario!=='tie'&&!(scenario==='unstable'&&validation===2))state='Unknown'
      return {...c,state}
     })
@@ -62,7 +62,7 @@ for(const scenario of ['pass','loss','tie','unstable','refine','reject']){
   return new Response([...events,{type:'done'}].map(e=>JSON.stringify(e)+'\n').join(''))
  }
  if(scenario==='reject'){
-  await assert.rejects(optimise(site,{transport}),/No safe replacement/)
+  assert.equal((await optimise(site,{transport})).optimisation.winner,-1)
   assert.equal(edits,3)
   continue
  }
@@ -132,7 +132,7 @@ const numeric=await understand(priceSource,[hard[0]],{a:'x',b:'y'},async(i,sys,d
 assert.deepEqual(numeric.map(m=>m.rows[0].state),['Conflict','Correct'])
 
 let attempts=0
-await assert.rejects(optimise({...site,page:{text:priceSource+' Free plan'}},{transport:async(path,{body})=>{
+const missed=await optimise({...site,page:{text:priceSource+' Free plan'}},{transport:async(path,{body})=>{
  const request=JSON.parse(body)
  if(path.endsWith('/rewrite')){
   attempts++
@@ -141,11 +141,31 @@ await assert.rejects(optimise({...site,page:{text:priceSource+' Free plan'}},{tr
   const at=priceSource.length+1
   return new Response(JSON.stringify({type:'draft',draft:{lines:[{at,end:at+9,text:'Free tier',evidence:'Free plan'}],warning:''}})+'\n{"type":"done"}\n')
  }
- assert(!request.cases)
+ if(request.cases)return new Response(JSON.stringify({type:"buyers",data:["left","right"].map(model=>({model,rows:request.cases.map(()=>request.evidenceOnly?{supported:false}:{state:"Review"})}))})+'\n{"type":"done"}\n')
  return new Response(JSON.stringify({type:'buyers',data:hard})+'\n{"type":"done"}\n')
-}}),/No safe replacement/)
+}})
+assert.equal(missed.optimisation.winner,-1)
 assert.equal(attempts,3)
 const reordered=await understand(priceSource,[hard[0]],{a:'x',b:'y'},async i=>({
  answers:[{id:1,decision:'yes',amount:167,rates:[18,10],quotes:prices.items.map((x,k)=>i?x.quote:prices.items[1-k].quote)}]
 }))
 assert.deepEqual(reordered.map(m=>m.rows[0].state),['Correct','Unverified'])
+
+import {diagnose,repairPlan} from './client.mjs'
+const wrong={state:'Conflict',rates:[10,18],quote:hard[0].quote,reason:'3*10+7*18+11',amount:168}
+assert.equal(diagnose(wrong,hard[0],priceSource).check.result,167)
+assert.equal(repairPlan([{rows:[wrong]}],hard,priceSource).edit,false)
+assert.equal(diagnose({...wrong,exact:true},hard[0],priceSource).kind,'Threshold comparison')
+assert.equal(diagnose({...wrong,rates:[10,19]},hard[0],priceSource).kind,'Rate selection')
+assert.equal(diagnose({...wrong,quote:'missing'},hard[0],priceSource).kind,'Unclear passage')
+assert.equal(diagnose({...wrong,reason:'3*10+8*18'},hard[0],priceSource).kind,'Unit interpretation')
+
+import {verifyEvidence} from './protocol.mjs'
+const evidence=await verifyEvidence(priceSource,[hard[0]],{a:'x',b:'y'},async(i,sys,data)=>{
+ assert.deepEqual(data,{page:priceSource,scenarios:[{id:1,question:hard[0].question}]})
+ return {answers:[{id:1,rates:[10,18],quotes:i?['fake 10','fake 18']:prices.items.map(x=>x.quote)}]}
+})
+assert.deepEqual(evidence.map(m=>m.rows[0].supported),[true,false])
+const recovered={state:'Review',exact:true,value:'yes',verification:evidence[0].rows[0]}
+assert.equal(repairPlan([{rows:[recovered]}],hard,priceSource).edit,false)
+assert.equal(recovered.state,'Review')

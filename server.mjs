@@ -2,7 +2,7 @@ import {page} from './pages.mjs'
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
-import {makeCases,understand,scenarioInput,rewrite,editorialInput} from "./protocol.mjs"
+import {verifyEvidence,makeCases,understand,scenarioInput,rewrite,editorialInput} from "./protocol.mjs"
 import {ask,models,validate,evaluate} from './engine.mjs'
 import {capture,discover,suggest} from './site.mjs'
 const service=process.env.LAB_TOKEN
@@ -54,7 +54,7 @@ createServer(async(req,res)=>{
  if(buying){
   const {source,cases}=input
   const call=(i,sys,data)=>ask(Object.values(models)[i],sys,JSON.stringify(data),controller.signal)
-  const data=cases?await understand(source,cases,models,call):await makeCases(source,call)
+  const data=input.evidenceOnly?await verifyEvidence(source,cases,models,call):cases?await understand(source,cases,models,call):await makeCases(source,call)
   send({type:'buyers',data});send({type:'done'});return
  }
  if(editing){
