@@ -1,6 +1,6 @@
-import {diagnosis} from './level.mjs'
+import {interventions,diagnosis} from './level.mjs'
 import {experiment} from './client.mjs'
-import {explainDecision,validateChallenge,nextRevision,refineEvidence,measureShortlist} from './competition.mjs'
+import {repeatedIntervention,compareInterventions,explainDecision,validateChallenge,nextRevision,refineEvidence,measureShortlist} from './competition.mjs'
 
 export function mountCompetition(parent,host){
  const el=(node,tag,text='',cls='')=>{
@@ -33,7 +33,7 @@ export function mountCompetition(parent,host){
  const refine=el(refineLabel,'input');refine.type='checkbox';refine.style.width='auto'
  const mode=el(form,'select')
  mode.setAttribute('aria-label','Comparison design')
- for(const [value,text] of [['level','Matched evidence · automatic questions'],['custom','Custom questions · extra evidence']]){
+ for(const [value,text] of [['level','Matched evidence · automatic questions'],['compare','Compare three interventions'],['custom','Custom questions · extra evidence']]){
   const option=el(mode,'option',text);option.value=value
  }
  const extra=field(form,'Extra evidence for your business (optional)','example.com/docs or a case study')
@@ -46,13 +46,17 @@ export function mountCompetition(parent,host){
  el(form,'p','Use public pages only. The models receive selected excerpts and buyer briefs. Up to 18 calls or 30 with refinement before retries. This simulation cannot predict public app recommendations.','notice')
  const note=el(form,'p','','notice')
  mode.onchange=()=>{
-  const level=mode.value==='level'
+  const level=mode.value!=='custom'
   for(const box of [extra,...briefs])box.parentElement.hidden=level
   for(const b of briefs)b.required=!level
-  more.hidden=refineLabel.hidden=!level
+  more.hidden=!level;refineLabel.hidden=mode.value!=='level'
   reserve.hidden=level
   note.previousElementSibling.hidden=level
   note.hidden=!level
+  if(mode.value==='compare'){
+   note.textContent='Compare an additional source fact, a benefit-led rewrite and a bullet list against two unchanged readings. Only qualifying changes advance to fresh questions. Use equal numbers of public sources. Up to 88 ranking calls plus profile preparation.'
+   return
+  }
   note.textContent='Use two to four public pages per supplier, the same count for each. Compare equal-word-count summaries of the same facts. Three questions are generated from the topic alone. Two models, two orders and an unchanged rerun. Up to 72 calls before retries, plus up to 34 for two optional follow-ups. No pages are published.'
  }
  mode.onchange()
@@ -102,7 +106,7 @@ export function mountCompetition(parent,host){
  form.onsubmit=async e=>{
   e.preventDefault()
   if(active)return
-  const matched=mode.value==='level'
+  const matched=mode.value!=='custom',compare=mode.value==='compare'
   const urls=fields.map((a,i)=>[...a,...(matched?extraPages[i].filter(x=>x.value.trim()):[])].map(x=>x.value.trim()))
   if(new Set(urls.map(a=>a.length)).size!==1){state.textContent='Give each business the same number of public sources.';return}
   if(new Set(urls.flat()).size!==urls.flat().length||!matched&&new Set(briefs.map(x=>x.value.trim())).size!==3){state.textContent='Use distinct public pages and distinct buyer briefs.';return}
@@ -146,15 +150,64 @@ export function mountCompetition(parent,host){
     for(const q of r.briefs)el(out,'p',q)
     for(const pair of urls){
      state.textContent='Reviewing equal-length drafts for supplier '+(labels.length+1)+' of 3…'
-     const profile=await request({op:'profile',topic:r.topic,urls:pair})
+     const profile=await request({op:'profile',topic:r.topic,urls:pair,compare})
      const name=new URL(profile.sources[0].url).hostname.replace(/^www\./,'')
      if(labels.includes(name))throw Error('Choose three distinct suppliers')
      labels.push(name);r.packets.push(profile)
      const d=el(out,'details','','claim')
-     el(d,'summary',name+' · '+profile.lengths[0]+' words each')
-     for(const [title,text] of Object.entries(profile.copy)){el(d,'h3',title);el(d,'p',text)}
+     el(d,'summary',name+(compare?' · Original profile':' · '+profile.lengths[0]+' words each'))
+     for(const [title,text] of Object.entries(compare?{original:profile.copy.original}:profile.copy)){el(d,'h3',title);el(d,'p',text)}
      for(const p of profile.sources){el(d,'small',p.url);el(d,'blockquote',p.excerpt)}
      el(d,'p','Model review · '+profile.review.reason)
+    }
+    if(compare){
+     r.design='Three interventions'
+     r.treatments=[];r.rounds=[]
+     const originals=r.packets.map(p=>p.copy.original)
+     for(const [i,p] of r.packets.entries()){
+      state.textContent='Checking evidence for '+labels[i]
+      const t=await request({op:'treatments',original:originals[i],rivals:originals.filter((_,j)=>j!==i),pool:p.pool})
+      r.treatments.push(t)
+      const d=el(out,'details','','claim')
+      el(d,'summary',labels[i]+' · Proposed changes')
+      for(const [a,v] of t.variants.entries()){
+       el(d,'h4',interventions[a])
+       el(d,'blockquote',v).style.whiteSpace='pre-line'
+       if(a===0)el(d,'small',t.source.url)
+      }
+     }
+     let arms=[0,1,2]
+     for(const round of [1,2]){
+      if(!arms.length)break
+      const questions=round===1?r.briefs:await request({op:'questions',topic:r.topic.slice(0,125)+' · fresh implementation and operations scenarios'})
+      if(round===2&&questions.some(q=>r.briefs.includes(q)))throw Error('Duplicate validation brief')
+      const batch={questions,ballots:[]};r.rounds.push(batch)
+      const cells=[[-1,-1],[-1,-2],...arms.flatMap(a=>[0,1,2].map(i=>[a,i]))]
+      for(const trial of [0,1])for(const [arm,variant] of trial?cells.slice().reverse():cells){
+       state.textContent='Round '+round+' · comparison '+(batch.ballots.length/2+1)+' of '+cells.length*2
+       const texts=originals.map((s,i)=>variant===i?r.treatments[i].variants[arm]:s)
+       const votes=await request({op:'contrast',texts,briefs:questions,trial,arm,variant})
+       if(votes.length!==2)throw Error('Incomplete comparison')
+       r.models??=votes.map(v=>v.model)
+       batch.ballots.push(...votes)
+      }
+      batch.scores=compareInterventions(batch.ballots,r.models,[0,1,2],arms)
+      if(round===2)for(const score of batch.scores)score.qualified=repeatedIntervention(r.rounds[0].scores.find(x=>x.arm===score.arm),score)
+      el(out,'h3',round===1?'First comparison':'Fresh questions')
+      for(const score of batch.scores){
+       const d=el(out,'details','','claim')
+       el(d,'summary',interventions[score.arm]+' · '+(score.qualified?(round===1?'Retest':'Passed twice'):'Hold'))
+       for(const m of score.byModel)el(d,'p',batch.ballots.find(b=>b.model===m.model).name+' · '+m.before+' → '+m.after+' / '+m.total)
+       for(const x of score.results){
+        el(d,'h4',labels[x.target]+' · '+x.summary.before+' / '+x.drift.after+' → '+x.summary.after)
+        el(d,'p',x.rows.filter(y=>y.gain).length+' gains against both controls · '+x.rows.filter(y=>y.lost).length+' losses · '+x.rows.filter(y=>y.demoted).length+' demotions against either control')
+       }
+      }
+      arms=batch.scores.filter(s=>s.qualified).map(s=>s.arm)
+     }
+     r.status='Complete'
+     state.textContent=arms.length?'Passed both rounds · '+arms.map(i=>interventions[i]).join(', ')+'. Verify facts before use.':'Keep the original. No intervention showed repeated gains without regressions.'
+     return
     }
     const cards=r.packets.map(p=>p.copy)
     for(const trial of [0,1])for(const variant of (trial?[2,1,0,-2,-1]:[-1,-2,0,1,2])){

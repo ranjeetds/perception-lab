@@ -273,3 +273,42 @@ import {intentEvidence,keepsConditions,diagnosis,repairProfile} from './level.mj
  assert.equal(await repairProfile(profile,gap,async()=>({lines:[]})),null)
  assert.throws(()=>competitionInput({op:'profile',topic:'email',urls:['a','b','b']}))
 }
+
+import {compareInterventions,repeatedIntervention} from './competition.mjs'
+import {renderInterventions,buildInterventions,interventionBallot} from './level.mjs'
+{
+ const original='Reports include exportable logs. Recovery supports manual replay.'
+ const quote='Automatic retries continue for up to five hours.'
+ const [extra,lead,layout]=renderInterventions(original,quote,1)
+ assert.equal(extra.replace(' '+quote,''),original)
+ assert.match(lead,/^Key capability — Recovery/)
+ assert.equal(layout.replaceAll('• ','').replaceAll('\n',' '),original)
+ const pool=[{quote,url:'example',context:''}]
+ await assert.rejects(()=>buildInterventions(original,['a','b'],pool,async()=>({source:0,lead:1,ok:false})))
+ const treatments=await buildInterventions(original,['a','b'],pool,async(_,data)=>data.summary?{ok:true}:{source:0,lead:1})
+ assert.equal(treatments.variants[0],extra)
+ assert.throws(()=>interventionBallot(['a','a','b'],['x','y','z'],[0,1,2]))
+ const ballots=[]
+ for(const trial of [0,1])for(const model of ['m','n'])for(const [arm,variant] of [[-1,-1],[-1,-2],[0,0],[0,1],[0,2],[1,0],[1,1],[1,2]]){
+  ballots.push({model,trial,variant,arm,order:trial?[2,0,1]:[0,1,2],results:[1,2,3].map(id=>({id,picks:arm===0&&variant===0?[0]:[],reason:'fixture'}))})
+ }
+ const run=()=>compareInterventions(ballots,['m','n'],[0,1,2],[0,1])
+ const [a,b]=run()
+ assert.ok(a.qualified&&!b.qualified)
+ assert.equal(a.summary.total,36)
+ assert.ok(repeatedIntervention(a,a))
+ assert.equal(repeatedIntervention(a,{...a,results:[{target:1,recommend:true}]}),false)
+ ballots[1].results[0].picks=[2]
+ assert.equal(run()[0].qualified,false)
+ ballots.pop()
+ assert.throws(run)
+}
+
+import {differentiate} from './level.mjs'
+{
+ const original='The dashboard supports manual replay. Logs are available for up to 30 days.'
+ const revision='Recover missed events with manual replay from the dashboard. Logs remain available for up to 30 days.'
+ const result=await differentiate(original,['A','B'],async(_,data)=>data.revision?{ok:true}:{text:revision})
+ assert.equal(result.revision,revision)
+ await assert.rejects(()=>differentiate(original,['A','B'],async()=>({text:revision.replace('30','60')})))
+}
