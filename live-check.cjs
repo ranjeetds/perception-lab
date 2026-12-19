@@ -21,7 +21,19 @@ let [dl]=await Promise.all([p.waitForEvent('download'),p.click('#save')])
 require('fs').mkdirSync('private',{recursive:true});let path=process.cwd()+'/private/live-check.json'
 await dl.saveAs(path)
 const r=require(path)
-assert.equal(r.results.length,4);assert(r.optimisation.cases.length>=3);assert(!r.input.pages[1].endsWith(r.input.pages[0]))
+assert(r.optimisation.cases.length>=3)
+assert(r.results.every(x=>!x.error))
+assert.equal(new Set(r.results.map(x=>x.model)).size,2)
+if(r.input.pages.length===1){
+ assert.equal(r.results.length,2)
+ assert.equal(r.optimisation.winner,-1)
+ assert.match(r.optimisation.recommendation,/^Keep A/)
+ assert.equal(r.optimisation.plan.errors.length,0)
+}else{
+ assert.equal(r.input.pages.length,2)
+ assert.equal(r.results.length,4)
+ assert(!r.input.pages[1].endsWith(r.input.pages[0]))
+}
 assert(r.site.discovery.checks.every(c=>r.input.pages[0].includes(c.quote)&&c.quote.includes(c.expected)))
 await p.click('#history');await p.locator('.entry').last().click()
 await p.setViewportSize({width:390,height:850});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);assert.equal(await p.innerText('#title'),'AI Observatory')
