@@ -90,6 +90,10 @@ export async function capture(value,stop){
  if(r.status!==200)throw Error('Page returned HTTP '+r.status+'. Try a public page.')
  if(!/^(text\/(html|plain)|application\/xhtml\+xml)\b/i.test(r.type))throw Error('Expected an HTML or text page.')
  const page=readable(r.body,r.type)
+ if(r.type.includes('html')){
+  const $=load(r.body)
+  page.links=$('a[href]').slice(0,600).map((_,a)=>$(a).attr('href')).get()
+ }
  return {...page,url:url.href,at:new Date(),hash:createHash('sha256').update(page.text).digest('hex')}
  }
  throw Error('Too many redirects.')

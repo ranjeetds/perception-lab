@@ -4,6 +4,12 @@
 
 What does an AI reader get wrong about a page, and does an edit help? Perception Lab turns that question into a paired experiment. It runs independently with no parent application or customer account required.
 
+## Start with one decision
+
+[Replay the full-page benchmark](https://perception-lab.ranjeetrdhumal.workers.dev/benchmark) without an account. One edit earned 18 of 18 shortlist entries on a buyer question and still failed the release check. Inspect the sources and lost ranks, then try a live comparison below.
+
+[Protocol, architecture and limitations](BENCHMARK.md) · [Three-model CLI](PORTFOLIO.md) · Run `node replay.test.mjs` with Node 22 for a free offline check.
+
 ## Run a comparison
 
 1. In **AI Observatory**, enter https://www.sqlite.org/about.html and select **Analyze page**. The lab extracts reference claims and generates buyer questions. Inspect the quoted passages first.

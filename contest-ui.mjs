@@ -1,6 +1,8 @@
+import {contractChecks,cleanCandidate,combinedView,scopeEvidence,searchIndex,contextualCard,protectCopy,proofRequests,routeEvidence,landingHTML,indexedPassages,buyerCard} from './capabilities.mjs'
+import {parityRound,releaseDecision,repeatRisks} from './parity.mjs'
 import {interventions,diagnosis} from './level.mjs'
 import {experiment} from './client.mjs'
-import {repeatedIntervention,compareInterventions,explainDecision,validateChallenge,nextRevision,refineEvidence,measureShortlist} from './competition.mjs'
+import {reviewPortfolio,alternateLibraries,needDecision,freezeNeed,retestNeed,citationIssue,isolatedRound,isolationGate,repeatedIntervention,compareInterventions,explainDecision,validateChallenge,nextRevision,refineEvidence,measureShortlist} from './competition.mjs'
 
 export function mountCompetition(parent,host){
  const el=(node,tag,text='',cls='')=>{
@@ -11,6 +13,39 @@ export function mountCompetition(parent,host){
  el(heading,'strong','Would buyers shortlist you?')
  el(heading,'span','Compare 3 businesses ↗')
  const intro=el(parent,'p','Compare two pages per supplier. Each trial changes one supplier while both rivals stay fixed. Two models can select up to two suppliers or abstain.')
+ {
+ const audit=el(parent,'details')
+ el(audit,'summary','Three-model release review · check six buyer needs together')
+ el(audit,'p','Load a JSON report from verify-portfolio.mjs. Review the original, earlier evidence and edited pages across six supplier orders. Results are recalculated locally from the supplied votes. File origin is not authenticated.')
+ const upload=el(audit,'input')
+ upload.type='file';upload.accept='.json';upload.setAttribute('aria-label','Load three-model report')
+ const review=el(audit,'div')
+ upload.onchange=async()=>{
+  review.replaceChildren()
+  try{
+   const file=upload.files[0]
+   if(!file||file.size>12000000)throw Error()
+   const run=JSON.parse(await file.text())
+   const {approved,scores}=reviewPortfolio(run)
+   el(review,'h3',approved?'Six needs passed · ready for editorial review':'Hold publication')
+   for(const [k,s] of scores.entries()){
+    const d=el(review,'details')
+    el(d,'summary',s.business+' · '+(s.pass?'Passed':'Hold')+' · '+s.need)
+    el(d,'p',run.questions[k])
+    el(d,'blockquote',run.attempts.at(-1).copy[k])
+    for(const m of s.results)el(d,'p',m.model+' · '+m.gains+'/6 new entries vs original · '+m.retained+'/6 shortlisted in both edited versions · '+m.losses+' lost ranks across all needs')
+   }
+   if(approved)for(const [j,name] of [...new Set(run.entries.map(x=>x.business))].entries()){
+    const b=el(review,'button','Download '+name+' copy');b.type='button'
+    b.onclick=()=>{
+     const a=document.createElement('a')
+     a.href=URL.createObjectURL(new Blob([run.pages[j]],{type:'text/plain'}))
+     a.download='reviewed-'+(j+1)+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+    }
+   }
+  }catch{review.replaceChildren();el(review,'p','Incomplete or inconsistent evidence. Keep original copy.')}
+ }
+ }
  const form=el(parent,'form')
  const field=(node,title,placeholder,n=1500)=>{
   const label=el(node,'label',title),box=el(label,'input')
@@ -31,9 +66,15 @@ export function mountCompetition(parent,host){
  }))
  const refineLabel=el(form,'label','Automatically refine your business and check again on fresh questions')
  const refine=el(refineLabel,'input');refine.type='checkbox';refine.style.width='auto'
+ const semanticLabel=el(form,'label','Select evidence by meaning from frozen pages · 9 additional calls')
+ const semantic=el(semanticLabel,'input');semantic.type='checkbox';semantic.checked=true;semantic.style.width='auto'
+ const autoLabel=el(form,'label','Refine automatically on fresh questions · up to seven trials. Each failed set stops its trial.')
+ const auto=el(autoLabel,'input');auto.type='checkbox';auto.style.width='auto'
+ const auditLabel=el(form,'label','Repeat flagged rankings twice · up to 288 additional model calls. All initial flags still block release.')
+ const audit=el(auditLabel,'input');audit.type='checkbox';audit.style.width='auto'
  const mode=el(form,'select')
  mode.setAttribute('aria-label','Comparison design')
- for(const [value,text] of [['level','Matched evidence · automatic questions'],['compare','Compare three interventions'],['custom','Custom questions · extra evidence']]){
+ for(const [value,text] of [['need','Verify one buyer need'],['cited','Isolated questions · confirm cited passages'],['isolated','Isolated questions · confirm verified copy'],['explore','Isolated questions · compare refinements'],['level','Matched evidence · automatic questions'],['parity','Buyer pages · six orders'],['compare','Compare three interventions'],['custom','Custom questions · extra evidence']]){
   const option=el(mode,'option',text);option.value=value
  }
  const extra=field(form,'Extra evidence for your business (optional)','example.com/docs or a case study')
@@ -46,6 +87,7 @@ export function mountCompetition(parent,host){
  el(form,'p','Use public pages only. The models receive selected excerpts and buyer briefs. Up to 18 calls or 30 with refinement before retries. This simulation cannot predict public app recommendations.','notice')
  const note=el(form,'p','','notice')
  mode.onchange=()=>{
+  autoLabel.hidden=semanticLabel.hidden=auditLabel.hidden=mode.value!=='parity'
   const level=mode.value!=='custom'
   for(const box of [extra,...briefs])box.parentElement.hidden=level
   for(const b of briefs)b.required=!level
@@ -53,6 +95,20 @@ export function mountCompetition(parent,host){
   reserve.hidden=level
   note.previousElementSibling.hidden=level
   note.hidden=!level
+  topic.parentElement.firstChild.textContent=mode.value==='need'?'Buyer question to verify':'Development keywords · capabilities to investigate'
+  topic.placeholder=mode.value==='need'?'Can I preview a template using sample data?':'Example: private previews for client websites'
+  if(mode.value==='need'){
+   note.textContent='Use official pages from one origin per business. We freeze the copy, then test three fresh phrasings across six orders and two models. Every comparison must gain a shortlist spot to qualify. Up to 220 model calls plus preparation and retries. No automatic publishing.'
+   return
+  }
+  if(['need','isolated','explore','cited'].includes(mode.value)){
+   note.textContent='Use two to four pages from the same official origin per business. Each question runs alone. Compare refinements to test retrieval, examples and strict filtering. Confirmation keeps the strict rule fixed for all nine questions. Up to 513 model calls plus preparation and retries. JSON checks run locally and do not contact supplier APIs.'
+   return
+  }
+  if(mode.value==='parity'){
+   note.textContent='Enter a market category without supplier names. All three businesses get the same evidence allowance. A passing trial needs three sets, with both judges verifying every requirement. Automatic refinement starts a new trial after a failed set. Search up to sixteen linked documentation pages per business. Drafts stay private. The editor never sees test questions. Up to 185 calls per trial plus optional retrieval, profile preparation, up to 96 writing and review calls, and retries. No website changes.'
+   return
+  }
   if(mode.value==='compare'){
    note.textContent='Compare an additional source fact, a benefit-led rewrite and a bullet list against two unchanged readings. Only qualifying changes advance to fresh questions. Use equal numbers of public sources. Up to 88 ranking calls plus profile preparation.'
    return
@@ -134,6 +190,7 @@ export function mountCompetition(parent,host){
   async function request(body){
    let data
    await experiment(body,{...host?.options,transport,url:'/api/v1/competition',editing:true,signal:active.signal,onUpdate(event){
+    if(event.type==='start'&&event.models)r.judges=Object.keys(event.models)
     if(event.type==='stage')state.textContent=event.message
     if(event.type==='usage')r.usage.push(event)
     if(['packet','ballots'].includes(event.type))data=event.data
@@ -146,11 +203,14 @@ export function mountCompetition(parent,host){
    if(matched){
     state.textContent='Generating independent buyer questions…'
     r.design='Matched evidence'
-    r.briefs=await request({op:'questions',topic:r.topic})
+    const isolated=['need','isolated','explore','cited'].includes(mode.value)
+    const parity=mode.value==='parity'||isolated
+    r.training=parity?await request({op:'plan',market:r.topic}):undefined
+    r.briefs=parity?[]:await request({op:'questions',topic:r.topic})
     for(const q of r.briefs)el(out,'p',q)
     for(const pair of urls){
      state.textContent='Reviewing equal-length drafts for supplier '+(labels.length+1)+' of 3…'
-     const profile=await request({op:'profile',topic:r.topic,urls:pair,compare})
+     const profile=await request({op:'profile',topic:r.topic,urls:pair,compare,terms:r.training,isolated})
      const name=new URL(profile.sources[0].url).hostname.replace(/^www\./,'')
      if(labels.includes(name))throw Error('Choose three distinct suppliers')
      labels.push(name);r.packets.push(profile)
@@ -159,6 +219,293 @@ export function mountCompetition(parent,host){
      for(const [title,text] of Object.entries(compare?{original:profile.copy.original}:profile.copy)){el(d,'h3',title);el(d,'p',text)}
      for(const p of profile.sources){el(d,'small',p.url);el(d,'blockquote',p.excerpt)}
      el(d,'p','Model review · '+profile.review.reason)
+    }
+    if(isolated){
+     r.design='Isolated buyer questions'
+     const confirmOnly=mode.value!=='explore'
+     const libraries=r.packets.map(p=>({original:p.copy.original,index:p.index}))
+     r.contracts=libraries.map((l,j)=>{
+      const checks=l.index.flatMap(s=>contractChecks(s).map(a=>({...a,url:s.url})))
+      const d=el(out,'details','','claim')
+      el(d,'summary',labels[j]+' · '+checks.filter(a=>a.pass).length+' of '+checks.length+' example checks passed')
+      el(d,'p','Only the captured examples were tested. A missing field does not rule out supplier support.')
+      for(const a of checks){
+       el(d,'p',a.name+' · '+(a.pass?'Demonstrated':'Not established by this example'))
+       el(d,'small',a.url)
+      }
+      return checks
+     })
+     async function verifyOne(record,seed,target,alternative=false){
+      record.design='Verify one buyer need'
+
+      const call=body=>request({op:'isolated',...body})
+      record.seed=seed
+      const fixed=freezeNeed(record.seed)
+      record.briefs=await request({op:'needQuestions',need:seed.question})
+      if(alternative&&record.briefs.some(q=>record.excluded.includes(q.trim().toLowerCase())))throw Error('Question reused. Alternate held.')
+      record.rounds=[]
+      el(target,'h2',seed.question)
+      for(const question of record.briefs){
+       state.textContent='Checking phrasing '+(record.rounds.length+1)+' of 3 · both models, six orders'
+       const row=await retestNeed(fixed,question,call,2)
+       record.rounds.push(row)
+       const detail=el(target,'details','','claim')
+       el(detail,'summary',question)
+       for(const [j,c] of row.cards.entries()){
+        const rows=row.scores[j].rows
+        el(detail,'strong',labels[j]+' · '+rows.filter(x=>x.gain).length+'/12 supported entries')
+        for(const v of c.reviews)el(detail,'p',v.reason)
+        if(!c.sources.length)el(detail,'p','Original retained. No supported addition was available.')
+       }
+      }
+      record.release=labels.map((name,j)=>({name,...needDecision(record.seed,record.rounds,j)}))
+      for(const d of record.release){
+       const panel=el(target,'article','','claim')
+       el(panel,'h3',d.name+' · '+(d.approved?'Verified for this need':'Keep original'))
+       el(panel,'p',d.counts.map((v,i)=>(r.judges?.[i]||'Model '+(i+1))+' '+v+'/18').join(' · ')+' · '+d.losses+' losses')
+       if(!d.approved){el(panel,'p',d.issues.join(' · '));continue}
+       const save=el(panel,'button','Save need for three-model review')
+       save.type='button'
+       save.onclick=()=>{
+        const a=document.createElement('a')
+        a.href=URL.createObjectURL(new Blob([JSON.stringify({...d,business:d.name})],{type:'application/json'}))
+        a.download='verified-need.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+       }
+       el(panel,'small','Original')
+       el(panel,'p',d.original)
+       el(panel,'small','Verified additions')
+       for(const s of d.sources){
+        el(panel,'blockquote',s.quote)
+        const a=el(panel,'a','Read first-party evidence ↗')
+        a.href=s.url;a.target='_blank';a.rel='noopener noreferrer'
+       }
+       const button=el(panel,'button','Download verified copy')
+       button.type='button'
+       button.onclick=()=>{
+        const a=document.createElement('a')
+        a.href=URL.createObjectURL(new Blob([d.revision],{type:'text/plain'}))
+        a.download=d.name+'-verified.txt';a.click()
+        setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+       }
+      }
+      if(!alternative&&!record.release.some(d=>d.approved)){
+       const retry=el(target,'button','Test alternate evidence on fresh questions')
+       retry.type='button'
+       retry.onclick=async()=>{
+        if(active)return
+        active=new AbortController()
+        start.disabled=mode.disabled=retry.disabled=true;stop.hidden=false
+        const next=el(target,'section')
+        el(next,'h2','Alternate evidence')
+        record.alternate={status:'Incomplete',excluded:record.briefs.map(q=>q.trim().toLowerCase())}
+        try{
+         const nextSeed=await isolatedRound(alternateLibraries(libraries,seed),seed.question,3,call,2)
+         await verifyOne(record.alternate,nextSeed,next,true)
+        }catch(error){state.textContent='Incomplete · '+error.message}
+        finally{active=null;start.disabled=mode.disabled=false;stop.hidden=true}
+       }
+      }
+      state.textContent='108 paired decisions · scope limited to this buyer need'
+      record.status='Complete'
+     }
+     if(mode.value==='need'){
+      state.textContent='Selecting and freezing source-backed copy…'
+      const seed=await isolatedRound(libraries,r.topic,3,body=>request({op:'isolated',...body}),2)
+      await verifyOne(r,seed,out)
+      return
+     }
+     const sets=await request({op:'blind',market:r.topic})
+     r.briefs=sets.flat()
+     r.rounds=[]
+     for(const [phase,questions] of sets.entries()){
+      el(out,'h2',confirmOnly?'Confirmation set '+(phase+1):['Document retrieval','Prioritize tested examples','Withhold incomplete additions'][phase])
+      for(const q of questions){
+       state.textContent='Testing question '+(1+r.rounds.length)+' of 9 · six supplier orders'
+       const row=await isolatedRound(libraries,q,mode.value==='cited'?3:confirmOnly?2:phase,body=>request({op:'isolated',...body}),2)
+       r.rounds.push(row)
+       el(out,'h3',q)
+       if(row.scores.some((s,j)=>s.pass&&!citationIssue(q,row.cards[j]))){
+        const button=el(out,'button','Verify this need on three new phrasings')
+        button.type='button'
+        const target=el(out,'div')
+        button.onclick=async()=>{
+         if(active)return
+         active=new AbortController()
+         start.disabled=mode.disabled=button.disabled=true;stop.hidden=false
+         const record={status:'Incomplete'}
+         ;(r.confirmations??=[]).push(record)
+         try{await verifyOne(record,row,target)}
+         catch(error){state.textContent='Incomplete · '+error.message;button.disabled=false}
+         finally{active=null;start.disabled=mode.disabled=false;stop.hidden=true}
+        }
+       }
+       for(const [j,c] of row.cards.entries()){
+        const d=el(out,'details','','claim'),rows=row.scores[j].rows
+        el(d,'summary',labels[j]+' · '+(c.original===c.enriched?'Original retained':rows.filter(x=>x.gain).length+' model-supported entries · '+rows.filter(x=>x.risk).length+' lost positions'))
+        const issue=citationIssue(q,c)
+        if(issue)el(d,'p','Withheld from confirmation · '+issue)
+        el(d,'p','Original · '+c.original)
+        for(const [i,v] of c.reviews.entries())el(d,'p',(r.judges?.[i]||'Reviewer '+(i+1))+' · '+v.status+' · '+v.reason)
+        for(const s of c.sources){
+         el(d,'small',(c.held||s.omitted?'Withheld · ':'')+s.url)
+         el(d,'blockquote',s.quote)
+         if(s.assertions)el(d,'p','Example fields checked against a missing-field control · '+s.assertions.map(a=>a.field+' ('+a.type+')').join(', '))
+        }
+       }
+      }
+     }
+     r.release=labels.map((name,j)=>({name,approved:isolationGate(r.rounds,j)}))
+     for(const d of r.release)el(out,'p',d.name+' · '+(d.approved?'Eligible for review':'Keep original'))
+     state.textContent='324 paired decisions · identical inputs reuse the same ballot.'
+     r.status='Complete';return
+    }
+    if(parity){
+     r.design='Six orders · equal enrichment'
+     r.rounds=[]
+     const libraries=r.packets.map(p=>p.library)
+     for(const [j,p] of r.packets.entries()){
+      const d=el(out,'details','','claim')
+      el(d,'summary',labels[j]+' · '+p.graph.edges.length+' evidence links · '+p.graph.gaps.length+' conditions without full support')
+      el(d,'p','Missing evidence means the supplied pages did not establish a condition. It does not rule out a capability.')
+      for(const t of r.training){
+       el(d,'strong',t.label+' · '+t.condition)
+       const links=p.graph.edges.filter(e=>e.need===t.id)
+       if(!links.length)el(d,'p','No evidence located')
+       for(const edge of links){
+        const source=p.graph.sources[edge.source]
+        el(d,'p',edge.status+' · '+edge.limit)
+        el(d,'blockquote',source.quote)
+        el(d,'small',source.url)
+       }
+      }
+      const library=libraries[j]
+      const section=el(out,'details','','claim')
+      el(section,'summary',labels[j]+' · '+library.pages.length+' buyer page drafts')
+      el(section,'p',p.discovery.found.length+' additional pages retrieved · '+p.discovery.missed.length+' unavailable')
+      for(const url of p.discovery.found)el(section,'small',url)
+      if(p.withheld?.length)el(section,'p',p.withheld.length+' sections withheld because the evidence review did not approve them.')
+      for(const gap of library.proof||[]){
+       el(section,'strong',gap.condition+' · '+gap.status)
+       el(section,'p',gap.action)
+       if(gap.source)el(section,'blockquote',gap.source.quote)
+      }
+      for(const [k,page] of library.pages.entries()){
+       const draft=el(section,'details','','claim')
+       el(draft,'summary',(page.editorial?.title||page.label)+(page.conditions.some(c=>!c.documented)?' · needs evidence':''))
+       for(const source of page.sources){
+        el(draft,'blockquote',source.quote)
+        const a=el(draft,'a','Read source ↗')
+        a.href=source.url;a.target='_blank';a.rel='noopener noreferrer'
+       }
+       if(page.editorial){el(draft,'h4',page.editorial.title);el(draft,'p',page.editorial.copy)}
+       else el(draft,'p','Internal evidence only · no approved copy')
+       const button=el(draft,'button','Download draft HTML')
+       button.type='button'
+       button.onclick=()=>{
+        const a=document.createElement('a')
+        a.download=labels[j]+'-buyer-'+(k+1)+'.html'
+        a.href=URL.createObjectURL(new Blob([landingHTML(labels[j],page,library.original)],{type:'text/html'}))
+        a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+       }
+      }
+     }
+     if(libraries.some(l=>!l.pages.length))throw Error('At least one supplier has no approved evidence. Add source pages for all suppliers before running comparisons.')
+     state.textContent='Profiles frozen. Generating unseen questions…'
+     const history=new Set()
+     r.trials=[]
+     for(let pass=0;pass<(auto.checked&&semantic.checked?7:1);pass++){
+     const strategy=['Direct evidence','Fully supported questions only','Verbatim evidence','Original heading and excerpt','Document search','Question-specific evidence','Combined source passages'][pass]
+     el(out,'h2',strategy)
+     r.rounds=[]
+     const sets=await request({op:'blind',market:r.topic+['',' • integration workflows',' • operational troubleshooting',' • production launch',' • everyday tasks',' • single capabilities',' • developer integration'][pass].slice(0,180-r.topic.length)})
+     for(const question of sets.flat()){
+      const key=question.trim().toLowerCase()
+      if(history.has(key))throw Error('Repeated holdout question. No release.')
+      history.add(key)
+     }
+     r.trials.push({strategy,sets,rounds:r.rounds})
+     r.briefs=sets.flat()
+     for(const [n,questions] of sets.entries()){
+      const needs=await request({op:'split',briefs:questions})
+      const cards=[]
+      for(const library of libraries){
+       if(!semantic.checked){cards.push(routeEvidence(library,questions));continue}
+       const view=pass===6?combinedView(library,questions,needs):pass>=4?searchIndex(library,questions,needs):library
+       const options=indexedPassages(view).map(s=>s.quote)
+       const ids=options.length?await request({op:pass===6?'bundle':'select',briefs:questions,options}):[-1,-1,-1]
+       const c=pass===3?contextualCard(library,ids):buyerCard(view,ids)
+       c.catalog=JSON.stringify(library)
+       if(!c.sources.length){cards.push(c);continue}
+       const checks=await request({op:'audit',i:0,briefs:questions,needs,passages:[c.original,...c.sources.map(s=>s.quote)],displayed:[c.original,...c.sources.map(s=>s.displayed)]})
+       const selected=protectCopy(c,checks,pass===1)
+       if(pass===2){
+        selected.sources=selected.sources.map(s=>({...s,displayed:s.quote}))
+        selected.enriched=[selected.original,...selected.sources.map(s=>s.quote)].join('\n')
+       }
+       const checked={...selected,preflight:checks}
+       cards.push(cleanCandidate(pass>=5?scopeEvidence(checked):checked))
+      }
+      const cache=new Map()
+      let done=0
+      const result=await parityRound([...cards],questions,async(i,trial,variant,texts,briefs)=>{
+       const key=trial+'_'+variant
+       if(!cache.has(key)){
+        state.textContent='Round '+(n+1)+' of 3 · comparison '+(++done)+' of 24'
+        cache.set(key,await request({op:'rotation',texts,briefs,trial,variant}))
+       }
+       return cache.get(key)[i].results
+      },(i,j,text,briefs)=>request({op:'audit',i,briefs,needs,passages:[cards[j].original,...cards[j].sources.map(s=>s.quote)],displayed:[cards[j].original,...cards[j].sources.map(s=>s.displayed||s.quote)]}))
+      result.needs=needs
+      if(audit.checked){
+       const repeatCache=new Map()
+       result.repeats=await repeatRisks(result,async(i,trial,variant,texts,briefs,order,rep)=>{
+        const key=[trial,variant,rep].join('_')
+        if(!repeatCache.has(key)){
+         state.textContent='Round '+(n+1)+' · rechecking flagged comparisons'
+         repeatCache.set(key,await request({op:'rotation',texts,briefs,trial,variant}))
+        }
+        return repeatCache.get(key)[i].results
+       })
+      }
+      result.requests=cards.map((_,j)=>proofRequests(result,j))
+      result.controls=cards.map(c=>c.original===c.enriched)
+      r.rounds.push(result)
+      el(out,'h3','Round '+(n+1)+' · equal evidence allowance')
+      for(const q of questions)el(out,'p',q)
+      result.scores.forEach((s,j)=>{
+       const d=el(out,'details','','claim')
+       el(d,'summary',labels[j]+' · '+(releaseDecision(r.rounds,j)?'Confirmed':s.pass?'Round passed':'Hold')+' · orders with verified gains by model '+s.coverage.join('/6 and ')+'/6')
+       el(d,'p',result.controls[j]?'No change was eligible. '+s.rows.filter(x=>x.risk).length+' lost positions on identical inputs measure model variability.':s.rows.filter(x=>x.risk).length+' lost positions · '+s.rows.filter(x=>x.gain).length+' supported gains')
+       el(d,'p',((cards[j].withheld||0)+(cards[j].rejectedMarkup||0))+' additions withheld · '+result.requests[j].length+' open evidence requests')
+       for(const gap of result.requests[j]){el(d,'strong',gap.condition);el(d,'p',gap.action)}
+       for(const f of result.repeats?.flags.filter(f=>f.j===j)||[])el(d,'p','Order '+(f.trial+1)+' · Q'+(f.q+1)+' · '+f.status)
+       for(const p of cards[j].sources){el(d,'small',p.url);el(d,'blockquote',p.quote)}
+       for(const v of result.reviews.filter(x=>x.j===j))for(const x of v.checks){el(d,'p',(r.judges?.[v.i]||'Reviewer '+(v.i+1))+' · Q'+x.id+' · '+x.status+' · '+x.score+'% complete')
+        for(const c of x.conditions){
+         el(d,'strong',c.condition+' · '+c.status)
+         el(d,'p',c.reason)
+         if(c.quote)el(d,'blockquote',c.quote)
+        }
+        if(x.missing.length)el(d,'p','Missing limits · '+x.missing.join(', '))
+       }
+      })
+      if(auto.checked&&result.scores.some(s=>!s.pass))break
+     }
+     if(libraries.every((_,j)=>releaseDecision(r.rounds,j)))break
+     }
+     r.release=libraries.map((c,j)=>{
+      const approved=semantic.checked&&releaseDecision(r.rounds,j)&&c.pages.length>0&&c.pages.every(p=>!!p.editorial)
+      const additions=r.rounds.flatMap(round=>round.cards[j].sources.map(s=>({url:s.url,displayed:s.displayed})))
+      return {name:labels[j],approved,original:c.original,additions:approved?additions:[],pages:approved?c.pages.filter(p=>additions.some(a=>a.displayed===p.editorial.copy&&a.url===p.sources[p.editorial.i].url)):[]}
+     })
+     el(out,'h3','Release decision')
+     const total=r.trials.flatMap(t=>t.rounds)
+     const controls=total.reduce((n,z)=>n+z.controls.filter(Boolean).length*36,0)
+     const verified=total.flatMap(z=>z.scores.flatMap(s=>s.rows)).filter(x=>x.gain).length
+     el(out,'p',verified+' verified entries · '+(total.length*108-controls)+' changed comparisons · '+controls+' identical controls')
+     el(out,'p','Each question is repeated across six supplier orders and two judges. These observations are related.')
+     for(const c of r.release)el(out,'p',c.name+' · '+(c.approved?'All three sets passed':'Keep original'))
+     r.status='Complete';state.textContent=r.trials.reduce((n,t)=>n+108*t.rounds.length,0)+' paired decisions · export for individual rankings and evidence.';return
     }
     if(compare){
      r.design='Three interventions'

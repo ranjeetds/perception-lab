@@ -78,9 +78,11 @@ async function capture(value,host){
   const type=res.headers.get('content-type')||''
   const raw=await read(res.body,1200000)
   let text='',title=''
+  const links=[]
   const tables=[]
   if(type.startsWith('text/plain'))text=raw
   else if(type.startsWith('text/html')){
+   await new HTMLRewriter().on('a[href]',{element(e){if(links.length<600)links.push(e.getAttribute('href'))}}).transform(new Response(raw,{headers:{'content-type':'text/html'}})).arrayBuffer()
    const clean=await new HTMLRewriter().on('script,style,noscript,form,header nav,nav,footer,svg,template,iframe,[hidden]',{element:e=>e.remove()})
     .on('sup',{element(e){e.before('^(');e.after(')')}})
     .on('p,div,br,li,h1,h2,h3,td,th,section,article',{element(e){e.before(' ');e.after(' ')}})
@@ -99,7 +101,7 @@ async function capture(value,host){
   }else throw new Notice('Use an HTML or text page.')
   text=text.replace(/&amp;/g,'&').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim()
   if(text.length<60)throw new Notice('Too little readable text. Try a static page.')
-  return {plans:planRows(tables),searchText:text.slice(0,32000),title:title.slice(0,150),url:url.href,text:text.slice(0,4000),total:text.length,at:new Date()}
+  return {links,plans:planRows(tables),searchText:text.slice(0,32000),title:title.slice(0,150),url:url.href,text:text.slice(0,4000),total:text.length,at:new Date()}
  }
  throw new Notice('Too many redirects.')
 }
@@ -111,9 +113,9 @@ async function ask(env,model,sys,data,send){
   if(!await env.CAP.getByName('global').reserveFireworks())throw new Notice('Fireworks pilot limit reached.')
   if(data.questions)sys=sys.replace('Return a JSON array','Return a JSON object containing an "answers" array').replace('Start with [ and end with ].','')
   const request=()=>fetch('https://api.fireworks.ai/inference/v1/chat/completions',{
-   method:'POST',signal:AbortSignal.timeout(90000),
+   method:'POST',signal:AbortSignal.timeout(data.tasks||data.pages||data.suppliers||data.questions&&data.text?150000:90000),
    headers:{Authorization:'Bearer '+env.FIREWORKS_API_KEY,'Content-Type':'application/json'},
-   body:JSON.stringify({model,reasoning_effort:model.includes('deepseek')?'none':undefined,response_format:{type:"json_object"},temperature:0.1,max_tokens:3000,messages:[{role:'system',content:sys},{role:'user',content:body}]})
+   body:JSON.stringify({model,reasoning_effort:model.includes('deepseek')?'none':'low',response_format:{type:"json_object"},temperature:0.1,max_tokens:model.includes('glm')&&(data.tasks||data.pages||data.suppliers||data.questions&&data.text)?7600:3000,messages:[{role:'system',content:sys},{role:'user',content:body}]})
   })
   let response=await request()
   if(response.status===429||(response.status===402&&/rate limited/i.test((await response.clone().text()).slice(0,800)))){

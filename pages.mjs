@@ -1,5 +1,5 @@
 const brand='<a class="brand" href="/"><span aria-hidden="true">◎</span> Perception Lab</a>'
-const links=[['/observatory','Observatory'],['/wind-tunnel','Wind Tunnel'],['/sample','Sample report'],['/guide','Guide'],['/privacy','Privacy']]
+const links=[['/observatory','Observatory'],['/wind-tunnel','Wind Tunnel'],['/benchmark','Benchmark'],['/guide','Guide'],['/privacy','Privacy']]
 const nav=links.map(([url,text])=>`<a href="${url}">${text}</a>`).join('')
 const matrix=`<div class="panel"><div class="spread"><strong>Fern Desk</strong><small>Illustrative test</small></div>
 <h3>Which plan includes SSO?</h3>
@@ -11,8 +11,8 @@ const matrix=`<div class="panel"><div class="spread"><strong>Fern Desk</strong><
 const form=`<form action="/observatory"><input name="url" aria-label="Public website URL" placeholder="yourcompany.com/pricing" maxlength="1600" required><button>Open in Observatory →</button></form><p class="note">Review the URL before running. No automatic model calls.</p>`
 const home=`<div class="hero"><div><small class="red">AI content testing</small>
 <h1>What will AI tell <span>your buyers?</span></h1>
-<p>See how two models read your website. Catch confusing claims, rewrite the page and test the change before you publish.</p>
-${form}<a href="/sample" class="more">Explore a sample report ↗</a></div>
+<p>Find the claim an AI reader missed. Test a clearer version against competing pages and see which buyer decisions change before you publish.</p>
+${form}<a href="/benchmark" class="more">Replay 540 buyer decisions →</a></div>
 <div class="visual">${matrix}</div></div>
 <section><small>One workflow · Two tools</small><h2>From a buyer question to a tested edit.</h2>
 <div class="pair"><article><small>01 / Observe</small><h3>AI Observatory</h3><p>Start with a public page. Trace each extracted answer to a passage, compare model interpretations and investigate gaps.</p><a href="/observatory">Inspect a website →</a></article>
@@ -32,7 +32,21 @@ const privacy=`<small class="red">Data handling</small><h1>Your work stays under
 const workspace=`<small class="red">Local workspace</small><h1>What are you testing?</h1><div class="pair"><article><small>AI Observatory</small><h3>Inspect a public page</h3><p>Find out which questions a buyer can answer from your content.</p>${form}</article><article><small>AI Wind Tunnel</small><h3>Test a change</h3><p>Check the same facts against two versions before approving an edit.</p><a href="/wind-tunnel">Start a comparison →</a></article></div>
 <section><div class="spread"><h3>Saved on this browser</h3><button id="keep">Enable local saves</button></div><p class="note">Opt in to keep up to 12 reports on this device, including text and evidence. Turning this off removes the stored copies.</p>
 <input class="search" id="find" type="search" placeholder="Filter by page or question" aria-label="Filter saved runs"><div id="list"></div></section><script type="module" src="/workspace.mjs"></script>`
-const pages={'/workspace':['Workspace',workspace],'/':['AI content testing',home],'/guide':['Testing guide',guide],'/privacy':['Privacy',privacy],'/sample':['Sample report',sample]}
+const results=`<div class="trial"><small class="red">Recorded experiment　/　Fireworks serverless</small>
+<h1>What changed the shortlist?</h1>
+<p>Inspect the same buyer decision across three models and every supplier order. Replay uses saved responses and spends no credits.</p>
+<label>Experiment<select id="study"><option value="0">Full pages · independent buyer questions</option><option value="1">Short excerpts · targeted questions</option></select></label>
+<div id="measures"></div><p id="method"></p>
+<div class="panel"><small>01　/　Choose a supplier</small><div id="firms"></div>
+<label>Buyer question<select id="case"></select></label>
+<h3 id="verdict"></h3><div id="scores"></div><p id="citation" aria-live="polite"></p>
+<small>Rank before → after · Green marks new entries citing a mapped addition. Red marks a loss.</small></div>
+<section><small>02　/　Inspect the edit</small><h2>Trace each claim to its source.</h2><div id="changes"></div></section>
+<section><small>03　/　Execution</small><h2>72 ballots, 10 questions each.</h2><div id="timing"></div>
+<p>Three models × six orders × four page combinations. Each fully edited ballot is paired with three single-supplier controls. Orders share the same questions. Model choices can be wrong. These comparisons measure simulated shortlists, not public rankings.</p>
+<button id="export-run">Download ballots ↓</button>　<a href="https://github.com/ranjeetds/perception-lab">Audit the code ↗</a></section>
+<section><h2>Try your own page.</h2>${form}<a class="more" href="/wind-tunnel">Edit a test case in Wind Tunnel →</a></section></div><script type="module" src="/results.mjs"></script>`
+const pages={'/benchmark':['Benchmark',results],'/workspace':['Workspace',workspace],'/':['AI content testing',home],'/guide':['Testing guide',guide],'/privacy':['Privacy',privacy],'/sample':['Sample report',sample]}
 export function page(path){
  const item=pages[path];if(!Array.isArray(item))return null
  return `<!doctype html><html lang="en"><head><title>${item[0]} · Perception Lab</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/pages.css"></head><body><header>${brand}<nav>${nav}</nav><a class="cta" href="/workspace">Workspace ↗</a></header><main class="${path==='/'?'home':'inner'}">${item[1]}</main><footer>${brand}<nav>${nav}</nav></footer></body></html>`

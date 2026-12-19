@@ -1,1 +1,1 @@
-{"name":"perception-lab","private":true,"type":"module","scripts":{"start":"node server.mjs","test":"node test.mjs && node site.test.mjs"},"dependencies":{"cheerio":"^1.1.2","ipaddr.js":"^2.2.0","robots-parser":"^3.0.1"}}
+{"name":"perception-lab","private":true,"type":"module","scripts":{"start":"node server.mjs","test":"node replay.test.mjs && node test.mjs && node site.test.mjs && node parity.test.mjs && node capabilities.test.mjs"},"dependencies":{"cheerio":"^1.1.2","ipaddr.js":"^2.2.0","robots-parser":"^3.0.1"}}
